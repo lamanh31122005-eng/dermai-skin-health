@@ -111,7 +111,7 @@ type ChatMsg = { role: "user" | "assistant"; content: string };
 
 export const askDoctor = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { messages: ChatMsg[]; context?: string }) => {
+  .inputValidator((input: { messages: ChatMsg[]; context?: string | undefined }) => {
     if (!Array.isArray(input?.messages) || input.messages.length === 0) throw new Error("Thiếu câu hỏi.");
     const messages = input.messages.slice(-10).map((m) => ({
       role: m.role === "assistant" ? ("assistant" as const) : ("user" as const),

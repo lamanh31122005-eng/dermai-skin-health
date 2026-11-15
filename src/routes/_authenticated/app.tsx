@@ -74,7 +74,7 @@ function AppPage() {
     navigator.mediaDevices
       ?.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false })
       .then((s) => {
-        if (cancelled) return s.getTracks().forEach((t) => t.stop());
+        if (cancelled) { s.getTracks().forEach((t) => t.stop()); return; }
         streamRef.current = s;
         if (videoRef.current) videoRef.current.srcObject = s;
       })
@@ -85,9 +85,9 @@ function AppPage() {
     };
   }, [mode, preview]);
 
-  function onFile(f?: File) {
+  function onFile(f?: File): void {
     if (!f) return;
-    if (!["image/jpeg", "image/png"].includes(f.type)) return toast.error("Chỉ hỗ trợ ảnh .jpg, .jpeg, .png");
+    if (!["image/jpeg", "image/png"].includes(f.type)) { toast.error("Chỉ hỗ trợ ảnh .jpg, .jpeg, .png"); return; }
     const url = URL.createObjectURL(f);
     const img = new Image();
     img.onload = () => {
