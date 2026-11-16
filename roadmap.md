@@ -1,6 +1,7 @@
-# DermAI — công việc còn lại
+# DermAI — công việc hiện tại
 
-- [x] Khắc phục lỗi thư viện AI và kiểm tra các trang.
-- [ ] Kiểm tra đăng nhập, phân tích ảnh, tư vấn và số lượt còn lại — chờ người dùng đăng ký/xác nhận và đăng nhập; Cloud chưa có tài khoản để tạo phiên kiểm thử.
-- [x] Bổ sung hướng dẫn chạy giao diện và dịch vụ phía máy chủ.
-- [x] Chạy kiểm thử, xác nhận giao diện máy tính/điện thoại và lưu thay đổi.
+- [ ] Mở tải/chụp ảnh, mô tả triệu chứng và sàng lọc AI cho khách không đăng nhập.
+- [ ] Chỉ yêu cầu đăng nhập khi hỏi bác sĩ; giới hạn 15 câu hỏi theo từng tháng.
+- [ ] Kiểm thử quyền truy cập, quy tắc hạn mức và luồng sàng lọc khách bằng AI thật.
+- [ ] Kiểm tra đăng nhập và hỏi bác sĩ bằng tài khoản thật nếu có phiên kiểm thử.
+- [ ] Cập nhật hướng dẫn sử dụng và lưu thay đổi.

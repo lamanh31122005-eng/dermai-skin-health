@@ -31,6 +31,6 @@ use the editor.
 
 ## Application rules
 
-- Keep image preprocessing in the browser and inference in authenticated TanStack server functions; this avoids native image dependencies and protects medical requests.
+- Keep image preprocessing in the browser and inference in TanStack server functions; guest screening is public and does not persist images, while doctor Q&A requires authentication.
 - Return email-confirmation and OAuth flows to the public auth page before navigating to protected pages; the browser session must hydrate first.
 - Declare the AI gateway SDK as a production dependency and generate its model types with the SDK CLI; server bundles must resolve the inference library.

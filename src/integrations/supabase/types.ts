@@ -41,18 +41,21 @@ export type Database = {
       user_quota: {
         Row: {
           max_quota: number
+          quota_month: string
           updated_at: string
           used: number
           user_id: string
         }
         Insert: {
           max_quota?: number
+          quota_month?: string
           updated_at?: string
           used?: number
           user_id: string
         }
         Update: {
           max_quota?: number
+          quota_month?: string
           updated_at?: string
           used?: number
           user_id?: string

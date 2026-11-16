@@ -49,7 +49,7 @@ function friendlyError(e: unknown): Error {
     if (e.httpStatus === 429) return new Error("Hệ thống AI đang quá tải, vui lòng thử lại sau ít phút.");
     if (e.httpStatus === 402) return new Error("Dịch vụ AI tạm hết hạn mức. Vui lòng liên hệ quản trị viên.");
   }
-  return new Error("Không thể phân tích lúc này. Lượt hỏi đã được hoàn lại, vui lòng thử lại.");
+  return new Error("Không thể xử lý yêu cầu lúc này. Vui lòng thử lại.");
 }
 
 export const getQuota = createServerFn({ method: "GET" })
@@ -62,34 +62,35 @@ export const getQuota = createServerFn({ method: "GET" })
   });
 
 export const analyzeSkin = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((input: { image: string }) => {
+  .inputValidator((input: { image: string; symptoms: string }) => {
     if (typeof input?.image !== "string" || !/^data:image\/(jpeg|png);base64,/.test(input.image))
       throw new Error("Ảnh không hợp lệ (chỉ hỗ trợ JPG/PNG).");
     if (input.image.length > 4_000_000) throw new Error("Ảnh quá lớn.");
-    return input;
+    const symptoms = typeof input.symptoms === "string" ? input.symptoms.trim() : "";
+    if (symptoms.length < 3) throw new Error("Vui lòng mô tả triệu chứng ít nhất 3 ký tự.");
+    if (symptoms.length > 2000) throw new Error("Mô tả triệu chứng không được vượt quá 2.000 ký tự.");
+    return { image: input.image, symptoms };
   })
-  .handler(async ({ data, context }) => {
-    const { data: remaining, error } = await context.supabase.rpc("consume_quota");
-    if (error) throw new Error(error.message);
-    if ((remaining as number) < 0) throw new Error("QUOTA_EXCEEDED");
-
+  .handler(async ({ data }) => {
     try {
       const res = await generateResponse({
         model: MODEL,
         instructions:
-          "Bạn là mô-đun phân loại của hệ thống sàng lọc da liễu DermAI. Ảnh đầu vào đã được chuẩn hóa 512x512 và căn giữa vùng tổn thương. " +
-          "Hãy phân tích đặc trưng hình thái (màu sắc, bờ, vảy, sẩn, mụn mủ, đối xứng, kích thước) và phân loại vào MỘT trong các nhóm: " +
+          "Bạn là mô-đun hỗ trợ sàng lọc da liễu DermAI, không phải bác sĩ và không đưa ra chẩn đoán. Ảnh đầu vào đã được chuẩn hóa 512x512 và căn giữa vùng tổn thương. " +
+          "Kết hợp hình ảnh với mô tả triệu chứng do người dùng cung cấp; không suy diễn các thông tin y tế không có trong dữ liệu. " +
+          "Hãy phân tích đặc trưng hình thái (màu sắc, bờ, vảy, sẩn, mụn mủ, đối xứng, kích thước) và chọn nhóm sàng lọc phù hợp nhất trong: " +
           DISEASE_GROUPS.join(", ") +
-          ". confidence là số 0-100. differentials gồm 2-3 nhóm khác, xác suất giảm dần. " +
-          "risk: low = chăm sóc tại nhà; medium = theo dõi, gặp bác sĩ nếu không đỡ; high = nghi ác tính (ung thư hắc tố, ung thư biểu mô) hoặc nhiễm trùng nặng, cần khám chuyên khoa ngay. Áp dụng quy tắc ABCDE cho nốt sắc tố. " +
-          "Nếu ảnh không phải vùng da hoặc quá mờ, đặt is_skin_image=false, top.name='Không xác định', confidence=0, risk='low' và gợi ý chụp lại. " +
+          ". confidence là mức độ phù hợp ước tính 0-100, chưa hiệu chuẩn lâm sàng. differentials gồm 2-3 nhóm khác, xác suất giảm dần. " +
+          "risk: low = có thể theo dõi và chăm sóc tại nhà; medium = nên hẹn khám nếu kéo dài hoặc không đỡ; high = nghi ác tính hoặc nhiễm trùng nặng, cần khám chuyên khoa ngay. Áp dụng quy tắc ABCDE cho nốt sắc tố và luôn nâng mức ưu tiên khi triệu chứng có dấu hiệu nguy hiểm. " +
+          "description là phần giải thích sàng lọc dễ hiểu, nêu những đặc điểm ảnh và triệu chứng khiến hệ thống chọn nhóm đó, đồng thời nói rõ giới hạn. " +
+          "suggestions là 3-5 bước tiếp theo cụ thể, an toàn, không kê đơn; ưu tiên theo dõi, tránh kích ứng và thời điểm cần gặp bác sĩ. " +
+          "Nếu ảnh không phải vùng da hoặc quá mờ, đặt is_skin_image=false, top.name='Không xác định', confidence=0, risk='low' và hướng dẫn chụp lại; vẫn khuyên đi khám ngay nếu mô tả có dấu hiệu nguy hiểm. " +
           "Viết toàn bộ bằng tiếng Việt, ngắn gọn, không khẳng định chẩn đoán.",
         input: [
           {
             role: "user",
             content: [
-              { type: "input_text", text: "Phân tích ảnh tổn thương da này." },
+              { type: "input_text", text: `Phân tích ảnh tổn thương da kết hợp mô tả sau: ${data.symptoms}` },
               { type: "input_image", image_url: data.image, detail: "high" },
             ],
           },
@@ -97,12 +98,9 @@ export const analyzeSkin = createServerFn({ method: "POST" })
         text: { format: { type: "json_schema", name: "derm_result", schema: resultSchema, strict: true } },
       });
       const result = JSON.parse(outputText(res)) as AnalysisResult;
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await supabaseAdmin.from("analyses").insert({ user_id: context.userId, kind: "image", result: result as never });
-      return { result, remaining: remaining as number };
+      return { result };
     } catch (e) {
       console.error(e);
-      await context.supabase.rpc("refund_quota");
       throw friendlyError(e);
     }
   });
