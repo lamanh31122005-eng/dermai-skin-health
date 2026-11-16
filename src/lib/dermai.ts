@@ -49,7 +49,8 @@ export function preprocessImage(source: CanvasImageSource, w: number, h: number,
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
-  const ctx = canvas.getContext("2d")!;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Không thể xử lý ảnh trên trình duyệt này. Vui lòng thử trình duyệt khác.");
   ctx.imageSmoothingQuality = "high";
   ctx.filter = "blur(0.4px) contrast(1.04)";
   ctx.drawImage(source, sx, sy, side, side, 0, 0, size, size);

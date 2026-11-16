@@ -45,7 +45,7 @@ function AuthPage() {
     setLoading(true);
     try {
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + "/app" } });
+        const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + "/auth" } });
         if (error) throw error;
         toast.success("Đăng ký thành công! Vui lòng kiểm tra email để xác nhận tài khoản.");
       } else {

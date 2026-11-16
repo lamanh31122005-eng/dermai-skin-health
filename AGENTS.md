@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application rules
+
+- Keep image preprocessing in the browser and inference in authenticated TanStack server functions; this avoids native image dependencies and protects medical requests.
+- Return email-confirmation and OAuth flows to the public auth page before navigating to protected pages; the browser session must hydrate first.
+- Declare the AI gateway SDK as a production dependency and generate its model types with the SDK CLI; server bundles must resolve the inference library.
