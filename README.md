@@ -1,12 +1,19 @@
 # DermAI — Hỗ trợ sàng lọc và nhận diện bệnh da liễu thông minh
 
-Ứng dụng tiếng Việt để tải/chụp ảnh da và nhận thông tin sàng lọc tham khảo, kèm tư vấn AI. Mỗi tài khoản có 15 lượt chung cho phân tích ảnh và câu hỏi.
+Ứng dụng tiếng Việt cho phép khách tải/chụp ảnh vùng da, mô tả triệu chứng và nhận giải thích sàng lọc cùng hướng dẫn bước tiếp theo bằng AI. Không cần đăng nhập để sàng lọc. Chỉ tính năng hỏi bác sĩ yêu cầu tài khoản, tối đa 15 câu hỏi mỗi tháng.
+
+## Vai trò và bảng điều khiển
+
+- **Người dùng** tại `/dashboard`: cập nhật tên hiển thị, xem hạn mức tháng, lịch sử tư vấn AI và phản hồi bác sĩ.
+- **Bác sĩ** tại `/doctor`: theo dõi toàn bộ hội thoại tư vấn AI, xem bối cảnh sàng lọc và gửi phản hồi trực tiếp cho người dùng. Bác sĩ cũng cập nhật được chuyên khoa trong hồ sơ.
+- **Quản trị viên** tại `/admin`: xem số liệu hoạt động, danh sách tài khoản, hạn mức và thay đổi vai trò. Quản trị viên không thể tự gỡ quyền quản trị của chính mình.
+- Vai trò nằm trong bảng `user_roles`, tách khỏi hồ sơ. Quyền được kiểm tra lại trong từng hàm máy chủ và bằng chính sách bảo vệ dữ liệu; giao diện không phải là ranh giới bảo mật.
 
 ## Chạy trong Lovable
 
-Mở dự án trong Lovable và dùng bản xem trước. Lovable Cloud cung cấp xác thực, dữ liệu và môi trường chạy phía máy chủ; không cần chạy một máy chủ riêng. Các thư viện cần thiết được khai báo trong `package.json`.
+Mở dự án trong Lovable và dùng bản xem trước. Lovable Cloud cung cấp xác thực, dữ liệu và môi trường chạy phía máy chủ; không cần khởi động một ứng dụng backend riêng. Các thư viện cần thiết được khai báo trong `package.json`.
 
-Đăng ký tài khoản, xác nhận email rồi đăng nhập. Google trả về trang đăng nhập công khai trước khi mở trang phân tích. Việc gửi email xác nhận và đăng nhập Google cần được kiểm tra thực tế với một tài khoản; việc trang đăng nhập hiển thị không chứng minh các dịch vụ này đã hoạt động.
+Người dùng thông thường đăng ký, xác nhận email rồi đăng nhập. Luồng Google trả về trang đăng nhập công khai để phiên được nạp trước khi mở dashboard theo vai trò.
 
 ## Chạy giao diện và máy chủ trên máy cá nhân
 
@@ -17,16 +24,16 @@ bun install
 bun run dev --host 0.0.0.0 --port 8080
 ```
 
-Mở `http://localhost:8080`. Một tiến trình TanStack Start phục vụ cả giao diện React và hàm máy chủ; không có ứng dụng backend riêng cần khởi động. Camera yêu cầu HTTPS hoặc localhost và quyền truy cập camera của trình duyệt.
+Mở `http://localhost:8080`. Một tiến trình TanStack Start phục vụ cả giao diện React và hàm máy chủ. Camera yêu cầu HTTPS hoặc localhost và quyền truy cập camera của trình duyệt. Nếu từ chối quyền, người dùng có thể thử lại hoặc chuyển sang tải ảnh.
 
 ### Cấu hình dịch vụ phía máy chủ
 
 - Trong Lovable, giữ nguyên cấu hình Cloud tự sinh; không sửa các tệp tích hợp hay đưa khóa bí mật vào mã nguồn.
-- Bản chạy độc lập cần các biến công khai `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` và các biến máy chủ `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` tương ứng với môi trường backend được phép truy cập.
-- AI Gateway cần `LOVABLE_API_KEY` ở môi trường máy chủ. Dùng khóa riêng có quyền Gateway của bạn cho môi trường độc lập; không thêm tiền tố `VITE_`, không commit khóa và không chia sẻ khóa với trình duyệt.
-- Việc lưu kết quả hiện sử dụng khách máy chủ có quyền đặc biệt do Cloud cung cấp. Khóa quyền đặc biệt của Cloud không thể lấy để chạy ở máy cá nhân; mã nguồn tải về không tự tạo được môi trường Cloud hoàn chỉnh. Muốn tự triển khai cần một backend độc lập do bạn quản lý và cấu hình phía máy chủ tương ứng.
-- Cấu trúc dữ liệu và hàm giới hạn lượt dùng có trong `drizzle/migrations/0000_dermai_quota_and_history.sql`. Cloud quản lý việc áp dụng thay đổi dữ liệu; không chạy lại tệp này trên môi trường đã có bảng. Một backend độc lập cần áp dụng cấu trúc và chính sách bảo vệ tương đương.
-- Cấu hình địa chỉ trả về xác thực cho đúng tên miền triển khai và localhost khi phát triển. Không tắt xác nhận email để bỏ qua bước thử nghiệm.
+- Bản chạy độc lập cần các biến công khai `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` và các biến máy chủ `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` tương ứng với backend được phép truy cập.
+- AI Gateway cần `LOVABLE_API_KEY` ở môi trường máy chủ. Dùng khóa riêng có quyền Gateway cho môi trường độc lập; không thêm tiền tố `VITE_`, không commit khóa và không chia sẻ khóa với trình duyệt.
+- Các thao tác quản trị tài khoản cần khóa máy chủ do Cloud cung cấp. Khóa này không được gửi tới trình duyệt. Muốn tự triển khai cần backend độc lập và cấu hình máy chủ tương ứng.
+- Cấu trúc dữ liệu nằm trong `drizzle/migrations`. Cloud quản lý việc áp dụng thay đổi; không chạy lại các tệp trên môi trường đã có bảng. Một backend độc lập cần áp dụng cấu trúc và chính sách bảo vệ tương đương.
+- Cấu hình địa chỉ trả về xác thực cho đúng tên miền triển khai và localhost khi phát triển. Các tài khoản mẫu được tạo riêng ở trạng thái đã xác nhận; quy trình đăng ký thông thường vẫn giữ xác nhận email.
 
 ### Kiểm thử
 
@@ -34,13 +41,17 @@ Mở `http://localhost:8080`. Một tiến trình TanStack Start phục vụ c�
 bun run test
 ```
 
-Kiểm thử kiểm tra giới hạn 15 lượt, chuẩn hóa ảnh và các địa chỉ trang. Kiểm tra đầy đủ: đăng nhập → tải JPG/PNG → phân tích → đọc kết quả → hỏi tiếp → kiểm tra số lượt giảm. Không dùng ảnh có khuôn mặt, tên hoặc thông tin nhận dạng để thử hệ thống.
+Kiểm thử bao gồm giới hạn 15 câu hỏi, chuẩn hóa ảnh, quyền vào dashboard và địa chỉ trang. Luồng kiểm tra đầy đủ: mở sàng lọc không đăng nhập → tải/chụp ảnh → nhập triệu chứng → phân tích → đăng nhập người dùng → hỏi AI → kiểm tra lịch sử → đăng nhập bác sĩ → phản hồi → kiểm tra phản hồi ở tài khoản người dùng → đăng nhập quản trị viên → đổi vai trò.
+
+Không dùng ảnh có khuôn mặt, tên hoặc thông tin nhận dạng để thử hệ thống.
 
 ## Phạm vi AI và lưu ý y tế
 
-Ảnh được cắt vùng trung tâm, làm mượt nhẹ và chuyển thành JPEG 512×512 trong trình duyệt. Mô hình đa phương thức `openai/gpt-6-astra` trên Lovable AI Gateway phân tích ảnh; ứng dụng **chưa có mô hình da liễu chuyên biệt đã huấn luyện/kiểm định, chưa xuất vector d1 thực và chưa chạy ResNet/EfficientNet**. Các nhãn d1 trên giao diện là mô tả định hướng, không phải bằng chứng trích xuất vector. Phần trăm do AI trả về chưa được hiệu chuẩn lâm sàng.
+Ảnh được cắt vùng trung tâm, làm mượt nhẹ và chuyển thành JPEG 512×512 trong trình duyệt. Mô hình đa phương thức `openai/gpt-6-astra` trên Lovable AI Gateway phân tích ảnh kết hợp triệu chứng. Ứng dụng chưa có mô hình da liễu chuyên biệt đã được huấn luyện hoặc kiểm định; phần trăm phù hợp do AI trả về chưa được hiệu chuẩn lâm sàng.
 
-Ảnh được gửi tới dịch vụ AI để xử lý; bảng `analyses` lưu kết quả, không lưu tệp ảnh gốc. Chỉ người sở hữu được đọc kết quả theo chính sách dữ liệu. Điều này không đồng nghĩa với chứng nhận tuân thủ quy định bảo mật y tế. Cần đánh giá chuyên môn, đồng thuận xử lý dữ liệu và kiểm định trước khi dùng trong quy trình chăm sóc thực tế.
+Ảnh được gửi tới dịch vụ AI để xử lý nhưng không được lưu vào lịch sử tài khoản. Chỉ hội thoại hỏi bác sĩ của người đã đăng nhập được lưu, gồm bối cảnh sàng lọc dạng văn bản, câu hỏi, câu trả lời AI và phản hồi bác sĩ. Người dùng chỉ đọc được hội thoại của mình; bác sĩ có quyền theo dõi và phản hồi; quản trị viên có quyền giám sát theo chính sách dữ liệu.
+
+Điều này không đồng nghĩa với chứng nhận tuân thủ quy định bảo mật y tế. Cần đánh giá chuyên môn, đồng thuận xử lý dữ liệu và kiểm định trước khi dùng trong quy trình chăm sóc thực tế.
 
 **Hệ thống chỉ mang tính chất sàng lọc tham khảo, không thay thế cho chẩn đoán lâm sàng của bác sĩ chuyên khoa da liễu.**
 

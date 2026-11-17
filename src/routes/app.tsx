@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   AlertTriangle,
   Camera,
+  LayoutDashboard,
   Loader2,
   LockKeyhole,
   LogIn,
@@ -14,7 +15,9 @@ import {
   Send,
   ShieldAlert,
   Stethoscope,
+  SwitchCamera,
   Upload,
+  VideoOff,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -22,6 +25,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { Logo } from "@/components/Logo";
 import { analyzeSkin, askDoctor, getQuota } from "@/lib/dermai.functions";
+import { getMyAccount } from "@/lib/account.functions";
+import { dashboardPath } from "@/lib/account";
 import { clampConfidence, preprocessImage, remainingQuota, RISK_INFO, type AnalysisResult } from "@/lib/dermai";
 
 export const Route = createFileRoute("/app")({
@@ -55,6 +60,7 @@ function AppPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const fetchQuota = useServerFn(getQuota);
+  const fetchAccount = useServerFn(getMyAccount);
   const analyze = useServerFn(analyzeSkin);
   const ask = useServerFn(askDoctor);
 
@@ -65,10 +71,16 @@ function AppPage() {
     queryFn: () => fetchQuota(),
     enabled: Boolean(userId),
   });
+  const account = useQuery({
+    queryKey: ["my-account", userId],
+    queryFn: () => fetchAccount(),
+    enabled: Boolean(userId),
+  });
   const used = userId ? (quota.data?.used ?? 0) : 0;
   const max = quota.data?.max ?? 15;
   const left = remainingQuota(used, max);
   const exhausted = Boolean(userId && quota.isSuccess && left === 0);
+  const accountPath = dashboardPath(account.data?.roles ?? []);
 
   const [mode, setMode] = useState<"upload" | "camera">("upload");
   const [preview, setPreview] = useState<string | null>(null);
@@ -76,8 +88,13 @@ function AppPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
+  const [consultationId, setConsultationId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
+  const [cameraStatus, setCameraStatus] = useState<"idle" | "requesting" | "ready" | "error">("idle");
+  const [cameraError, setCameraError] = useState("");
+  const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
+  const [cameraAttempt, setCameraAttempt] = useState(0);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -108,24 +125,57 @@ function AppPage() {
   }
 
   useEffect(() => {
-    if (mode !== "camera" || preview) return;
+    if (mode !== "camera" || preview) {
+      stopCamera();
+      setCameraStatus("idle");
+      return;
+    }
     let cancelled = false;
-    navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false })
-      .then((stream) => {
+    setCameraStatus("requesting");
+    setCameraError("");
+
+    async function startCamera() {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("Trình duyệt này không hỗ trợ camera trực tiếp. Hãy dùng HTTPS hoặc chọn Tải ảnh lên.");
+        }
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode, width: { ideal: 1280 }, height: { ideal: 1280 } },
+          audio: false,
+        });
         if (cancelled) {
           stream.getTracks().forEach((track) => track.stop());
           return;
         }
         streamRef.current = stream;
-        if (videoRef.current) videoRef.current.srcObject = stream;
-      })
-      .catch(() => toast.error("Không thể mở camera. Hãy cấp quyền camera hoặc chọn Tải ảnh lên."));
+        const video = videoRef.current;
+        if (!video) throw new Error("Không thể hiển thị camera. Vui lòng thử lại.");
+        video.srcObject = stream;
+        await video.play();
+        if (!cancelled) setCameraStatus("ready");
+      } catch (error) {
+        if (cancelled) return;
+        stopCamera();
+        setCameraStatus("error");
+        const name = error instanceof DOMException ? error.name : "";
+        setCameraError(
+          name === "NotAllowedError"
+            ? "Bạn chưa cấp quyền camera. Hãy cho phép trong phần cài đặt trình duyệt rồi thử lại."
+            : name === "NotFoundError"
+              ? "Không tìm thấy camera trên thiết bị này. Bạn vẫn có thể tải ảnh lên."
+              : error instanceof Error
+                ? error.message
+                : "Không thể mở camera. Vui lòng thử lại hoặc tải ảnh lên.",
+        );
+      }
+    }
+
+    void startCamera();
     return () => {
       cancelled = true;
       stopCamera();
     };
-  }, [mode, preview]);
+  }, [mode, preview, facingMode, cameraAttempt]);
 
   function onFile(file?: File): void {
     if (!file) return;
@@ -154,10 +204,15 @@ function AppPage() {
 
   function capture() {
     const video = videoRef.current;
-    if (!video?.videoWidth) return;
-    setPreview(preprocessImage(video, video.videoWidth, video.videoHeight));
-    stopCamera();
-    setResult(null);
+    if (!video?.videoWidth || cameraStatus !== "ready") return;
+    try {
+      setPreview(preprocessImage(video, video.videoWidth, video.videoHeight));
+      stopCamera();
+      setResult(null);
+      setConsultationId(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không thể chụp ảnh. Vui lòng thử lại.");
+    }
   }
 
   function onDoctorError(error: unknown) {
@@ -177,6 +232,7 @@ function AppPage() {
       const response = await analyze({ data: { image: preview, symptoms } });
       setResult(response.result);
       setChat([]);
+      setConsultationId(null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không thể phân tích lúc này. Vui lòng thử lại.");
     } finally {
@@ -196,7 +252,8 @@ function AppPage() {
       const context = result
         ? `${result.top.name} (${clampConfidence(result.top.confidence)}%), rủi ro ${RISK_INFO[result.risk].label}. Triệu chứng người dùng mô tả: ${symptoms}`
         : undefined;
-      const response = await ask({ data: { messages: next, context } });
+      const response = await ask({ data: { messages: next, context, consultationId: consultationId ?? undefined } });
+      setConsultationId(response.consultationId);
       setChat([...next, { role: "assistant", content: response.reply }]);
     } catch (error) {
       setChat(chat);
@@ -214,6 +271,7 @@ function AppPage() {
     await supabase.auth.signOut();
     setUserId(null);
     setChat([]);
+    setConsultationId(null);
     toast.success("Đã đăng xuất. Bạn vẫn có thể tiếp tục sàng lọc với tư cách khách.");
   }
 

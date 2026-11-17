@@ -7,15 +7,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Logo } from "@/components/Logo";
+import { dashboardPath, type AppRole } from "@/lib/account";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Đăng nhập - DermAI" },
-      { name: "description", content: "Đăng nhập hoặc tạo tài khoản DermAI để sử dụng tính năng phân tích da." },
+      { name: "description", content: "Đăng nhập hoặc tạo tài khoản DermAI để hỏi bác sĩ và quản lý các cuộc tư vấn." },
       { property: "og:title", content: "Đăng nhập - DermAI" },
-      { property: "og:description", content: "Đăng nhập bằng Email hoặc Google để dùng DermAI." },
+      { property: "og:description", content: "Đăng nhập bằng Email hoặc Google để hỏi bác sĩ và xem lịch sử tư vấn." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -31,37 +32,50 @@ function AuthPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    async function goToDashboard() {
+      const { data: roles } = await supabase.from("user_roles").select("role");
+      if (!active) return;
+      navigate({ to: dashboardPath((roles?.map((row) => row.role) ?? []) as AppRole[]), replace: true });
+    }
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/app", replace: true });
+      if (data.session) void goToDashboard();
     });
-    const { data } = supabase.auth.onAuthStateChange((_e, session) => {
-      if (session) navigate({ to: "/app", replace: true });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) void goToDashboard();
     });
-    return () => data.subscription.unsubscribe();
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
   }, [navigate]);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
     setLoading(true);
     try {
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + "/auth" } });
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.origin + "/auth", data: { display_name: email.split("@")[0] } },
+        });
         if (error) throw error;
         toast.success("Đăng ký thành công! Vui lòng kiểm tra email để xác nhận tài khoản.");
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
       }
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Có lỗi xảy ra");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Có lỗi xảy ra");
     } finally {
       setLoading(false);
     }
   }
 
   async function google() {
-    const res = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin + "/auth" });
-    if (res.error) toast.error("Đăng nhập Google thất bại");
+    const result = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin + "/auth" });
+    if (result.error) toast.error("Đăng nhập Google thất bại");
   }
 
   return (
@@ -69,8 +83,8 @@ function AuthPage() {
       <div className="w-full max-w-md rounded-3xl border bg-card p-7 shadow-elegant">
         <Logo />
         <h1 className="mt-6 text-2xl font-bold">{mode === "signin" ? "Chào mừng trở lại" : "Tạo tài khoản"}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Bạn cần đăng nhập để tải ảnh, phân tích và hỏi Bác sĩ AI.</p>
-        <Tabs value={mode} onValueChange={(v) => setMode(v as "signin" | "signup")} className="mt-5">
+        <p className="mt-1 text-sm text-muted-foreground">Đăng nhập để hỏi bác sĩ, lưu hội thoại và sử dụng bảng điều khiển. Sàng lọc ảnh không cần tài khoản.</p>
+        <Tabs value={mode} onValueChange={(value) => setMode(value as "signin" | "signup")} className="mt-5">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="signin">Đăng nhập</TabsTrigger>
             <TabsTrigger value="signup">Đăng ký</TabsTrigger>
@@ -79,11 +93,11 @@ function AuthPage() {
         <form onSubmit={submit} className="mt-5 space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="email">Email</Label>
-            <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input id="email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="pw">Mật khẩu</Label>
-            <Input id="pw" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <Input id="pw" type="password" required minLength={6} value={password} onChange={(event) => setPassword(event.target.value)} />
           </div>
           <Button type="submit" variant="hero" className="w-full" disabled={loading}>
             {loading ? "Đang xử lý..." : mode === "signin" ? "Đăng nhập" : "Đăng ký"}

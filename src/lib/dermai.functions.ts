@@ -109,13 +109,18 @@ type ChatMsg = { role: "user" | "assistant"; content: string };
 
 export const askDoctor = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { messages: ChatMsg[]; context?: string | undefined }) => {
+  .inputValidator((input: { messages: ChatMsg[]; context?: string | undefined; consultationId?: string | undefined }) => {
     if (!Array.isArray(input?.messages) || input.messages.length === 0) throw new Error("Thiếu câu hỏi.");
     const messages = input.messages.slice(-10).map((m) => ({
       role: m.role === "assistant" ? ("assistant" as const) : ("user" as const),
       content: String(m.content).slice(0, 2000),
     }));
-    return { messages, context: input.context ? String(input.context).slice(0, 3000) : undefined };
+    if (input.consultationId && !/^[0-9a-f-]{36}$/i.test(input.consultationId)) throw new Error("Cuộc tư vấn không hợp lệ.");
+    return {
+      messages,
+      context: input.context ? String(input.context).slice(0, 3000) : undefined,
+      consultationId: input.consultationId || undefined,
+    };
   })
   .handler(async ({ data, context }) => {
     const { data: remaining, error } = await context.supabase.rpc("consume_quota");
@@ -130,7 +135,24 @@ export const askDoctor = createServerFn({ method: "POST" })
           (data.context ? `\nKết quả sàng lọc gần nhất của người dùng: ${data.context}` : ""),
         input: data.messages.map((m) => ({ role: m.role, content: m.content })),
       });
-      return { reply: outputText(res), remaining: remaining as number };
+      const reply = outputText(res);
+      let consultationId = data.consultationId;
+      if (!consultationId) {
+        const { data: consultation, error: consultationError } = await context.supabase
+          .from("consultations")
+          .insert({ user_id: context.userId, context: data.context ?? null })
+          .select("id")
+          .single();
+        if (consultationError) throw consultationError;
+        consultationId = consultation.id;
+      }
+      const latestQuestion = data.messages.at(-1)?.content ?? "";
+      const { error: messagesError } = await context.supabase.from("consultation_messages").insert([
+        { consultation_id: consultationId, sender_id: context.userId, kind: "user", body: latestQuestion },
+        { consultation_id: consultationId, sender_id: context.userId, kind: "ai", body: reply },
+      ]);
+      if (messagesError) throw messagesError;
+      return { reply, remaining: remaining as number, consultationId };
     } catch (e) {
       console.error(e);
       await context.supabase.rpc("refund_quota");

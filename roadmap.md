@@ -1,7 +1,9 @@
 # DermAI — công việc hiện tại
 
-- [ ] Mở tải/chụp ảnh, mô tả triệu chứng và sàng lọc AI cho khách không đăng nhập.
-- [ ] Chỉ yêu cầu đăng nhập khi hỏi bác sĩ; giới hạn 15 câu hỏi theo từng tháng.
-- [ ] Kiểm thử quyền truy cập, quy tắc hạn mức và luồng sàng lọc khách bằng AI thật.
-- [ ] Kiểm tra đăng nhập và hỏi bác sĩ bằng tài khoản thật nếu có phiên kiểm thử.
+- [ ] Hoàn thiện camera trực tiếp và xóa toàn bộ nội dung “vector đặc trưng d1”.
+- [ ] Hoàn tất sàng lọc khách không đăng nhập; chỉ hỏi bác sĩ mới đăng nhập, 15 câu/tháng.
+- [ ] Thêm hồ sơ, vai trò người dùng/bác sĩ/quản trị viên và quyền truy cập phía máy chủ.
+- [ ] Lưu cuộc tư vấn AI; bác sĩ theo dõi và trả lời trực tiếp, người dùng xem lịch sử.
+- [ ] Tạo dashboard cho từng vai trò và tài khoản mẫu đăng nhập ngay.
+- [ ] Kiểm thử quyền, hạn mức, camera, sàng lọc AI và luồng phản hồi bác sĩ.
 - [ ] Cập nhật hướng dẫn sử dụng và lưu thay đổi.

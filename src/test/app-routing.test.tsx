@@ -20,10 +20,17 @@ describe("App routing", () => {
     expect(router.matchRoutes("/auth").at(-1)?.routeId).toBe("/auth");
   });
 
-  it("keeps analysis behind the authenticated layout", () => {
+  it("keeps guest screening public", () => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
-    expect(router.matchRoutes("/app").map((match) => match.routeId)).toEqual([
-      rootRouteId, "/_authenticated", "/_authenticated/app",
-    ]);
+    expect(router.matchRoutes("/app").map((match) => match.routeId)).toEqual([rootRouteId, "/app"]);
+  });
+
+  it.each([
+    ["/dashboard", "/_authenticated/dashboard"],
+    ["/doctor", "/_authenticated/doctor"],
+    ["/admin", "/_authenticated/admin"],
+  ])("protects the %s dashboard", (path, routeId) => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    expect(router.matchRoutes(path).map((match) => match.routeId)).toEqual([rootRouteId, "/_authenticated", routeId]);
   });
 });

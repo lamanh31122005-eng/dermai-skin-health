@@ -15,6 +15,13 @@
       "when": 1794809026144,
       "tag": "0001_reset_doctor_question_quota_monthly",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794883420359,
+      "tag": "0002_add_profiles_roles_and_consultations",
+      "breakpoints": true
     }
   ]
 }
