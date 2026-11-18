@@ -252,7 +252,16 @@ function AppPage() {
       const context = result
         ? `${result.top.name} (${clampConfidence(result.top.confidence)}%), rủi ro ${RISK_INFO[result.risk].label}. Triệu chứng người dùng mô tả: ${symptoms}`
         : undefined;
-      const response = await ask({ data: { messages: next, context, consultationId: consultationId ?? undefined } });
+      const response = await ask({
+        data: {
+          messages: next,
+          context,
+          consultationId: consultationId ?? undefined,
+          conditionName: result?.top.name,
+          symptoms: result ? symptoms : undefined,
+          risk: result?.risk,
+        },
+      });
       setConsultationId(response.consultationId);
       setChat([...next, { role: "assistant", content: response.reply }]);
     } catch (error) {
@@ -342,7 +351,9 @@ function AppPage() {
                 ) : mode === "camera" ? (
                   <>
                     <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
-                    <GuideFrame />
+                    {cameraStatus === "ready" && <GuideFrame />}
+                    {cameraStatus === "requesting" && <div className="absolute inset-0 grid place-items-center bg-muted text-center"><div><Loader2 className="mx-auto h-9 w-9 animate-spin text-primary" /><p className="mt-3 text-sm font-medium">Đang xin quyền và khởi động camera...</p></div></div>}
+                    {cameraStatus === "error" && <div className="absolute inset-0 grid place-items-center bg-muted p-6 text-center"><div><VideoOff className="mx-auto h-9 w-9 text-muted-foreground" /><p className="mt-3 max-w-xs text-sm text-muted-foreground">{cameraError}</p></div></div>}
                   </>
                 ) : (
                   <button type="button" onClick={() => fileRef.current?.click()}
@@ -357,8 +368,15 @@ function AppPage() {
               </div>
 
               <div className="mt-4 flex flex-wrap gap-2">
-                {mode === "camera" && !preview && <Button variant="hero" className="flex-1" onClick={capture}><Camera className="h-4 w-4" /> Chụp ảnh</Button>}
-                {preview && <Button variant="outline" onClick={() => { setPreview(null); setResult(null); }} disabled={busy}><RotateCcw className="h-4 w-4" /> Chọn lại</Button>}
+                {mode === "camera" && !preview && (
+                  <>
+                    <Button variant="hero" className="flex-1" onClick={capture} disabled={cameraStatus !== "ready"}><Camera className="h-4 w-4" /> Chụp ảnh</Button>
+                    <Button variant="outline" onClick={() => setFacingMode((current) => current === "environment" ? "user" : "environment")} disabled={cameraStatus !== "ready"}><SwitchCamera className="h-4 w-4" /> Đổi camera</Button>
+                    {cameraStatus === "error" && <Button variant="outline" onClick={() => setCameraAttempt((attempt) => attempt + 1)}><RotateCcw className="h-4 w-4" /> Thử lại</Button>}
+                    <Button variant="ghost" onClick={() => setMode("upload")}><VideoOff className="h-4 w-4" /> Tắt camera</Button>
+                  </>
+                )}
+                {preview && <Button variant="outline" onClick={() => { setPreview(null); setResult(null); setConsultationId(null); }} disabled={busy}><RotateCcw className="h-4 w-4" /> Chọn lại</Button>}
               </div>
               <p className="mt-3 text-xs text-muted-foreground">Mẹo: chụp gần, đủ sáng, không dùng đèn flash chói và giữ vùng da nằm trong khung.</p>
             </section>

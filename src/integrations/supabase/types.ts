@@ -82,26 +82,35 @@ export type Database = {
       }
       consultations: {
         Row: {
+          condition_name: string | null
           context: string | null
           created_at: string
           id: string
+          risk: string | null
           status: string
+          symptoms: string | null
           updated_at: string
           user_id: string
         }
         Insert: {
+          condition_name?: string | null
           context?: string | null
           created_at?: string
           id?: string
+          risk?: string | null
           status?: string
+          symptoms?: string | null
           updated_at?: string
           user_id: string
         }
         Update: {
+          condition_name?: string | null
           context?: string | null
           created_at?: string
           id?: string
+          risk?: string | null
           status?: string
+          symptoms?: string | null
           updated_at?: string
           user_id?: string
         }

@@ -109,17 +109,21 @@ type ChatMsg = { role: "user" | "assistant"; content: string };
 
 export const askDoctor = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: { messages: ChatMsg[]; context?: string | undefined; consultationId?: string | undefined }) => {
+  .inputValidator((input: { messages: ChatMsg[]; context?: string | undefined; consultationId?: string | undefined; conditionName?: string | undefined; symptoms?: string | undefined; risk?: string | undefined }) => {
     if (!Array.isArray(input?.messages) || input.messages.length === 0) throw new Error("Thiếu câu hỏi.");
     const messages = input.messages.slice(-10).map((m) => ({
       role: m.role === "assistant" ? ("assistant" as const) : ("user" as const),
       content: String(m.content).slice(0, 2000),
     }));
     if (input.consultationId && !/^[0-9a-f-]{36}$/i.test(input.consultationId)) throw new Error("Cuộc tư vấn không hợp lệ.");
+    const risk = ["low", "medium", "high"].includes(input.risk ?? "") ? input.risk : undefined;
     return {
       messages,
       context: input.context ? String(input.context).slice(0, 3000) : undefined,
       consultationId: input.consultationId || undefined,
+      conditionName: input.conditionName ? String(input.conditionName).slice(0, 160) : undefined,
+      symptoms: input.symptoms ? String(input.symptoms).slice(0, 2000) : undefined,
+      risk,
     };
   })
   .handler(async ({ data, context }) => {
@@ -140,7 +144,13 @@ export const askDoctor = createServerFn({ method: "POST" })
       if (!consultationId) {
         const { data: consultation, error: consultationError } = await context.supabase
           .from("consultations")
-          .insert({ user_id: context.userId, context: data.context ?? null })
+          .insert({
+            user_id: context.userId,
+            context: data.context ?? null,
+            condition_name: data.conditionName ?? null,
+            symptoms: data.symptoms ?? null,
+            risk: data.risk ?? null,
+          })
           .select("id")
           .single();
         if (consultationError) throw consultationError;

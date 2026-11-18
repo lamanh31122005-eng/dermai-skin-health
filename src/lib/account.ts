@@ -32,6 +32,9 @@ export interface Consultation {
   userId: string;
   patientName: string;
   context: string | null;
+  conditionName: string | null;
+  symptoms: string | null;
+  risk: "low" | "medium" | "high" | null;
   status: "open" | "answered" | "closed";
   createdAt: string;
   updatedAt: string;

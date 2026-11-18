@@ -1,9 +1,8 @@
 # DermAI — công việc hiện tại
 
-- [ ] Hoàn thiện camera trực tiếp và xóa toàn bộ nội dung “vector đặc trưng d1”.
-- [ ] Hoàn tất sàng lọc khách không đăng nhập; chỉ hỏi bác sĩ mới đăng nhập, 15 câu/tháng.
-- [ ] Thêm hồ sơ, vai trò người dùng/bác sĩ/quản trị viên và quyền truy cập phía máy chủ.
-- [ ] Lưu cuộc tư vấn AI; bác sĩ theo dõi và trả lời trực tiếp, người dùng xem lịch sử.
-- [ ] Tạo dashboard cho từng vai trò và tài khoản mẫu đăng nhập ngay.
-- [ ] Kiểm thử quyền, hạn mức, camera, sàng lọc AI và luồng phản hồi bác sĩ.
-- [ ] Cập nhật hướng dẫn sử dụng và lưu thay đổi.
+- [ ] Hoàn thiện nút chụp, đổi camera, bật lại camera và xử lý lỗi quyền camera.
+- [ ] Tạo tài khoản mẫu người dùng, bác sĩ, quản trị viên; đăng nhập thử từng dashboard.
+- [ ] Lưu nhóm bệnh có cấu trúc; bác sĩ lọc lịch sử theo bệnh, xem xu hướng và câu hỏi phổ biến.
+- [ ] Quản trị viên thêm, sửa, xóa tài khoản và vai trò; dữ liệu đồng bộ các dashboard.
+- [ ] Kiểm thử chụp ảnh, phân tích AI, hội thoại và phản hồi bác sĩ trên preview.
+- [ ] Chạy kiểm thử quyền, hạn mức và thống kê; cập nhật hướng dẫn rồi commit bản không lỗi.
