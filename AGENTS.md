@@ -34,3 +34,6 @@ use the editor.
 - Keep image preprocessing in the browser and inference in TanStack server functions; guest screening is public and does not persist images, while doctor Q&A requires authentication.
 - Return email-confirmation and OAuth flows to the public auth page before navigating to protected pages; the browser session must hydrate first.
 - Declare the AI gateway SDK as a production dependency and generate its model types with the SDK CLI; server bundles must resolve the inference library.
+- Fetch consultation messages explicitly by consultation IDs under caller RLS and share history analytics across clinical dashboards; embedded relationships must not silently hide message history.
+- Replace account roles through the authenticated atomic database function; role deletion and insertion must not leave accounts without permissions.
+- Refresh role dashboards periodically and invalidate them after mutations so account and consultation changes reach other open sessions.

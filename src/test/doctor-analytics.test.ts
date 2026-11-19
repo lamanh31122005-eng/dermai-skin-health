@@ -19,6 +19,16 @@ function consultation(id: string, conditionName: string | null, questions: { bod
 }
 
 describe("thống kê tư vấn của bác sĩ", () => {
+  it("so sánh câu hỏi theo bệnh trong hai khoảng 7 ngày, không đếm phản hồi AI", () => {
+    const row = consultation("trend", "Nấm da", [
+      { body: "A", createdAt: "2026-11-19T01:00:00Z" },
+      { body: "B", createdAt: "2026-11-13T01:00:00Z" },
+      { body: "C", createdAt: "2026-11-12T01:00:00Z" },
+      { body: "D", createdAt: "2026-11-05T01:00:00Z" },
+    ]);
+    row.messages.push({ id: "ai", kind: "ai", body: "Reply", createdAt: "2026-11-19T01:01:00Z" });
+    expect(buildDoctorAnalytics([row], new Date("2026-11-19T04:00:00Z")).conditionTrends).toEqual([{ name: "Nấm da", current: 2, previous: 1, change: 1 }]);
+  });
   it("gộp lịch sử theo từng nhóm bệnh và đếm câu hỏi", () => {
     const result = buildDoctorAnalytics([
       consultation("1", "Nấm da", [{ body: "Bệnh có lây không?", createdAt: "2026-11-18T01:00:00.000Z" }]),

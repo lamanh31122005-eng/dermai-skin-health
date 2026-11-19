@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createAccount, deleteAccount, getAdminDashboard, updateAccount } from "@/lib/dashboard.functions";
 import { APP_ROLES, ROLE_LABELS, type AppRole } from "@/lib/account";
+import { ClinicalHistory } from "@/components/ClinicalHistory";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -93,7 +94,7 @@ function AdminDashboard() {
   const queryClient = useQueryClient();
   const fetchDashboard = useServerFn(getAdminDashboard);
   const removeAccount = useServerFn(deleteAccount);
-  const { data, error, isLoading } = useQuery({ queryKey: ["admin-dashboard"], queryFn: fetchDashboard });
+  const { data, error, isLoading } = useQuery({ queryKey: ["admin-dashboard"], queryFn: fetchDashboard, refetchInterval: 15000 });
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<AdminAccount | null>(null);
   const [deleting, setDeleting] = useState<AdminAccount | null>(null);
@@ -154,6 +155,7 @@ function AdminDashboard() {
           </table>
         </div>
       </section>
+      <ClinicalHistory consultations={data.consultations} />
 
       <Dialog open={editorOpen} onOpenChange={setEditorOpen}>
         <DialogContent className="max-w-2xl"><DialogHeader><DialogTitle>{editing ? "Sửa tài khoản" : "Thêm tài khoản"}</DialogTitle><DialogDescription>{editing ? "Cập nhật thông tin đăng nhập, hồ sơ và vai trò." : "Tài khoản mới được xác nhận email tự động và có thể đăng nhập ngay."}</DialogDescription></DialogHeader><AccountEditor key={editing?.id ?? "new"} account={editing} onClose={() => setEditorOpen(false)} onSaved={refresh} /></DialogContent>

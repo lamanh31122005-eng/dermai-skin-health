@@ -32,7 +32,7 @@ function UserDashboard() {
   const queryClient = useQueryClient();
   const fetchDashboard = useServerFn(getUserDashboard);
   const saveProfile = useServerFn(updateMyProfile);
-  const { data, error, isLoading } = useQuery({ queryKey: ["user-dashboard"], queryFn: fetchDashboard });
+  const { data, error, isLoading } = useQuery({ queryKey: ["user-dashboard"], queryFn: fetchDashboard, refetchInterval: 15000 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState("");
   const [specialty, setSpecialty] = useState("");

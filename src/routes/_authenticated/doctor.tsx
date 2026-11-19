@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getDoctorDashboard, replyAsDoctor } from "@/lib/dashboard.functions";
 import { buildDoctorAnalytics } from "@/lib/doctor-analytics";
 import { RISK_INFO } from "@/lib/dermai";
+import { DiseaseTrends } from "@/components/ClinicalHistory";
 
 export const Route = createFileRoute("/_authenticated/doctor")({
   head: () => ({
@@ -32,7 +33,7 @@ function DoctorDashboard() {
   const queryClient = useQueryClient();
   const fetchDashboard = useServerFn(getDoctorDashboard);
   const sendReply = useServerFn(replyAsDoctor);
-  const { data, error, isLoading } = useQuery({ queryKey: ["doctor-dashboard"], queryFn: fetchDashboard });
+  const { data, error, isLoading } = useQuery({ queryKey: ["doctor-dashboard"], queryFn: fetchDashboard, refetchInterval: 15000 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [condition, setCondition] = useState("all");
   const [tab, setTab] = useState("conversations");
@@ -115,6 +116,7 @@ function DoctorDashboard() {
           </section>
         </TabsContent>
         <TabsContent value="analytics">
+          <DiseaseTrends consultations={data.consultations} />
           <div className="grid gap-6 xl:grid-cols-[1.2fr_1fr]">
             <section className="rounded-3xl border bg-card p-5 shadow-card">
               <h2 className="flex items-center gap-2 text-lg font-semibold"><TrendingUp className="h-5 w-5 text-primary" />Xu hướng câu hỏi 7 ngày</h2>

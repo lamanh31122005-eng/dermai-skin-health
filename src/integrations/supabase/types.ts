@@ -214,6 +214,14 @@ export type Database = {
         Returns: boolean
       }
       refund_quota: { Args: never; Returns: undefined }
+      replace_account_role: {
+        Args: {
+          new_role: Database["public"]["Enums"]["app_role"]
+          new_specialty?: string
+          target_user_id: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       app_role: "admin" | "doctor" | "user"

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { APP_ROLES, type AppRole, type Consultation } from "./account";
+import { attachHistory } from "./consultation-history";
 
 interface ConsultationRow {
   id: string;
@@ -41,7 +42,14 @@ function mapConsultation(row: ConsultationRow, patientName = "Người dùng"): 
   };
 }
 
-const consultationSelection = "id, user_id, context, condition_name, symptoms, risk, status, created_at, updated_at, consultation_messages(id, kind, body, created_at)";
+const consultationSelection = "id, user_id, context, condition_name, symptoms, risk, status, created_at, updated_at";
+
+async function loadHistory(client: typeof import("@/integrations/supabase/client").supabase, rows: Omit<ConsultationRow, "consultation_messages">[], names: Map<string, string>) {
+  if (!rows.length) return [];
+  const { data, error } = await client.from("consultation_messages").select("id, consultation_id, kind, body, created_at").in("consultation_id", rows.map((row) => row.id)).order("created_at", { ascending: true });
+  if (error) throw new Error("Không thể tải lịch sử hội thoại. Vui lòng thử lại.");
+  return attachHistory(rows.map((row) => mapConsultation({ ...row, consultation_messages: [] }, names.get(row.user_id))), data ?? []);
+}
 
 function validUserId(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
@@ -61,7 +69,6 @@ export const getUserDashboard = createServerFn({ method: "GET" })
         .select(consultationSelection)
         .eq("user_id", context.userId)
         .order("updated_at", { ascending: false })
-        .order("created_at", { referencedTable: "consultation_messages", ascending: true })
         .limit(50),
       context.supabase.from("profiles").select("display_name, specialty").eq("user_id", context.userId).single(),
       context.supabase.from("user_roles").select("role").eq("user_id", context.userId),
@@ -75,9 +82,7 @@ export const getUserDashboard = createServerFn({ method: "GET" })
       profile: { displayName: profileResult.data.display_name, specialty: profileResult.data.specialty },
       roles: (rolesResult.data ?? []).map((row) => row.role) as AppRole[],
       quota: { used: quota?.used ?? 0, max: quota?.max_quota ?? 15 },
-      consultations: ((consultationsResult.data ?? []) as ConsultationRow[]).map((row) =>
-        mapConsultation(row, profileResult.data.display_name),
-      ),
+      consultations: await loadHistory(context.supabase, (consultationsResult.data ?? []) as Omit<ConsultationRow, "consultation_messages">[], new Map([[context.userId, profileResult.data.display_name]])),
     };
   });
 
@@ -95,17 +100,14 @@ export const getDoctorDashboard = createServerFn({ method: "GET" })
         .from("consultations")
         .select(consultationSelection)
         .order("updated_at", { ascending: false })
-        .order("created_at", { referencedTable: "consultation_messages", ascending: true })
-        .limit(250),
+        ,
       context.supabase.from("profiles").select("user_id, display_name, specialty"),
     ]);
     if (consultationsResult.error) throw new Error(consultationsResult.error.message);
     if (profilesResult.error) throw new Error(profilesResult.error.message);
     const names = new Map((profilesResult.data ?? []).map((profile) => [profile.user_id, profile.display_name]));
     return {
-      consultations: ((consultationsResult.data ?? []) as ConsultationRow[]).map((row) =>
-        mapConsultation(row, names.get(row.user_id) ?? "Người dùng"),
-      ),
+      consultations: await loadHistory(context.supabase, (consultationsResult.data ?? []) as Omit<ConsultationRow, "consultation_messages">[], names),
     };
   });
 
@@ -155,8 +157,8 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
       supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 }),
       supabaseAdmin.from("profiles").select("user_id, display_name, specialty"),
       supabaseAdmin.from("user_roles").select("user_id, role"),
-      supabaseAdmin.from("user_quota").select("user_id, used, max_quota"),
-      supabaseAdmin.from("consultations").select("id", { count: "exact", head: true }),
+      supabaseAdmin.from("user_quota").select("user_id, used, max_quota, quota_month"),
+      context.supabase.from("consultations").select(consultationSelection, { count: "exact" }).order("updated_at", { ascending: false }),
       supabaseAdmin.from("consultation_messages").select("id", { count: "exact", head: true }).eq("kind", "ai").gte("created_at", monthStart),
     ]);
     if (usersResult.error) throw new Error(usersResult.error.message);
@@ -169,6 +171,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
     for (const row of rolesResult.data ?? []) roles.set(row.user_id, [...(roles.get(row.user_id) ?? []), row.role]);
     return {
       currentUserId: context.userId,
+      consultations: await loadHistory(context.supabase, (consultationsResult.data ?? []) as Omit<ConsultationRow, "consultation_messages">[], new Map((profilesResult.data ?? []).map((profile) => [profile.user_id, profile.display_name]))),
       stats: {
         accounts: usersResult.data.users.length,
         doctors: (rolesResult.data ?? []).filter((row) => row.role === "doctor").length,
@@ -181,7 +184,7 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         displayName: profiles.get(account.id)?.display_name ?? "Người dùng",
         specialty: profiles.get(account.id)?.specialty ?? null,
         roles: roles.get(account.id) ?? ["user"],
-        quota: { used: quotas.get(account.id)?.used ?? 0, max: quotas.get(account.id)?.max_quota ?? 15 },
+        quota: { used: quotas.get(account.id)?.quota_month === monthStart.slice(0, 10) ? quotas.get(account.id)?.used ?? 0 : 0, max: quotas.get(account.id)?.max_quota ?? 15 },
       })),
     };
   });
@@ -216,10 +219,7 @@ export const createAccount = createServerFn({ method: "POST" })
       display_name: data.displayName,
       specialty: data.role === "doctor" ? data.specialty || null : null,
     }).eq("user_id", userId);
-    const { error: deleteError } = await supabaseAdmin.from("user_roles").delete().eq("user_id", userId);
-    const { error: insertError } = deleteError
-      ? { error: deleteError }
-      : await supabaseAdmin.from("user_roles").insert({ user_id: userId, role: data.role });
+    const { error: insertError } = await context.supabase.rpc("replace_account_role", { target_user_id: userId, new_role: data.role, new_specialty: data.specialty });
     if (profileError || insertError) {
       await supabaseAdmin.auth.admin.deleteUser(userId);
       throw new Error(profileError?.message ?? insertError?.message ?? "Không thể thiết lập tài khoản.");
@@ -257,10 +257,8 @@ export const updateAccount = createServerFn({ method: "POST" })
       specialty: data.role === "doctor" ? data.specialty || null : null,
     }).eq("user_id", data.userId);
     if (profileError) throw new Error(profileError.message);
-    const { error: deleteError } = await supabaseAdmin.from("user_roles").delete().eq("user_id", data.userId);
-    if (deleteError) throw new Error(deleteError.message);
-    const { error: insertError } = await supabaseAdmin.from("user_roles").insert({ user_id: data.userId, role: data.role });
-    if (insertError) throw new Error(insertError.message);
+    const { error: roleUpdateError } = await context.supabase.rpc("replace_account_role", { target_user_id: data.userId, new_role: data.role, new_specialty: data.specialty });
+    if (roleUpdateError) throw new Error(roleUpdateError.message);
     return { ok: true };
   });
 
@@ -293,14 +291,7 @@ export const setAccountRole = createServerFn({ method: "POST" })
     if (roleError) throw new Error(roleError.message);
     if (!allowed) throw new Error("ADMIN_REQUIRED");
     if (data.userId === context.userId && data.role !== "admin") throw new Error("Bạn không thể tự gỡ quyền quản trị của chính mình.");
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { error: deleteError } = await supabaseAdmin.from("user_roles").delete().eq("user_id", data.userId);
-    if (deleteError) throw new Error(deleteError.message);
-    const { error: insertError } = await supabaseAdmin.from("user_roles").insert({ user_id: data.userId, role: data.role });
-    if (insertError) throw new Error(insertError.message);
-    if (data.role !== "doctor") {
-      const { error } = await supabaseAdmin.from("profiles").update({ specialty: null }).eq("user_id", data.userId);
-      if (error) throw new Error(error.message);
-    }
+    const { error } = await context.supabase.rpc("replace_account_role", { target_user_id: data.userId, new_role: data.role });
+    if (error) throw new Error(error.message);
     return { ok: true };
   });

@@ -29,6 +29,13 @@
       "when": 1794972732253,
       "tag": "0003_add_consultation_screening_details",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795062157691,
+      "tag": "0004_atomic_account_role",
+      "breakpoints": true
     }
   ]
 }

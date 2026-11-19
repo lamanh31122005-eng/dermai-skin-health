@@ -48,6 +48,11 @@ export function buildDoctorAnalytics(consultations: Consultation[], now = new Da
   const questionsByDay = new Map<string, number>();
   const popularQuestions = new Map<string, PopularQuestion>();
   const topicCounts = new Map<QuestionTopic, number>();
+  const conditionPeriods = new Map<string, { name: string; current: number; previous: number }>();
+  const todayStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const currentStart = todayStart - 6 * 86400000;
+  const previousStart = currentStart - 7 * 86400000;
+  const end = todayStart + 86400000;
 
   for (const consultation of consultations) {
     const name = consultation.conditionName?.trim() || "Chưa xác định";
@@ -62,6 +67,13 @@ export function buildDoctorAnalytics(consultations: Consultation[], now = new Da
     });
 
     for (const message of userQuestions) {
+      const timestamp = Date.parse(message.createdAt);
+      if (timestamp >= previousStart && timestamp < end) {
+        const period = conditionPeriods.get(name) ?? { name, current: 0, previous: 0 };
+        if (timestamp >= currentStart) period.current += 1;
+        else period.previous += 1;
+        conditionPeriods.set(name, period);
+      }
       const day = dayKey(message.createdAt);
       questionsByDay.set(day, (questionsByDay.get(day) ?? 0) + 1);
       const normalized = message.body.trim().replace(/\s+/g, " ");
@@ -83,6 +95,7 @@ export function buildDoctorAnalytics(consultations: Consultation[], now = new Da
   }
 
   return {
+    conditionTrends: [...conditionPeriods.values()].map((row) => ({ ...row, change: row.current - row.previous })).sort((a, b) => b.current - a.current),
     conditions: [...conditions.values()].sort((a, b) => b.questions - a.questions || b.consultations - a.consultations || a.name.localeCompare(b.name)),
     trend,
     popularQuestions: [...popularQuestions.values()].sort((a, b) => b.count - a.count || a.question.localeCompare(b.question)).slice(0, 8),

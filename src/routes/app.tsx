@@ -264,6 +264,9 @@ function AppPage() {
       });
       setConsultationId(response.consultationId);
       setChat([...next, { role: "assistant", content: response.reply }]);
+      await qc.invalidateQueries({ queryKey: ["user-dashboard"] });
+      await qc.invalidateQueries({ queryKey: ["doctor-dashboard"] });
+      await qc.invalidateQueries({ queryKey: ["admin-dashboard"] });
     } catch (error) {
       setChat(chat);
       setQuestion(trimmed);
@@ -451,7 +454,7 @@ function AppPage() {
                     <ol className="list-decimal space-y-2 pl-5 text-sm text-secondary-foreground">{result.suggestions.map((suggestion) => <li key={suggestion}>{suggestion}</li>)}</ol>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div><div className="mb-1 text-sm font-semibold">Triệu chứng thường gặp</div><ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{result.symptoms.map((symptom) => <li key={symptom}>{symptom}</li>)}</ul></div>
+                    <div><div className="mb-1 text-sm font-semibold">Dấu hiệu từ ảnh và triệu chứng của bạn</div><ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{result.symptoms.map((symptom) => <li key={symptom}>{symptom}</li>)}</ul></div>
                     <div className="text-sm text-muted-foreground">Nếu sốt cao, đau tăng nhanh, sưng lan rộng, chảy mủ hoặc tổn thương thay đổi nhanh, hãy đi khám trực tiếp thay vì chờ kết quả AI.</div>
                   </div>
                 </div>
