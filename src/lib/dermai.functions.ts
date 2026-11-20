@@ -76,7 +76,6 @@ export const analyzeSkin = createServerFn({ method: "POST" })
       const res = await generateResponse({
         model: MODEL,
         reasoning: { effort: "low" },
-        store: false,
         instructions:
           "Bạn là mô-đun hỗ trợ sàng lọc da liễu DermAI, không phải bác sĩ và không đưa ra chẩn đoán. Ảnh đầu vào đã được chuẩn hóa 512x512 và căn giữa vùng tổn thương. " +
           "Kết hợp hình ảnh với mô tả triệu chứng do người dùng cung cấp; không suy diễn các thông tin y tế không có trong dữ liệu. " +
