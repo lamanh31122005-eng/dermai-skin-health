@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { MAX_QUOTA, remainingQuota, preprocessImage } from "@/lib/dermai";
+import { MAX_QUOTA, remainingQuota, preprocessImage, enhancePixels } from "@/lib/dermai";
 
 describe("giới hạn lượt hỏi", () => {
   it("mỗi tài khoản có tối đa 15 lượt", () => expect(MAX_QUOTA).toBe(15));
@@ -26,5 +26,25 @@ describe("chuẩn hóa ảnh", () => {
     try {
       expect(() => preprocessImage(document.createElement("img"), 100, 100)).toThrow("Không thể xử lý ảnh");
     } finally { spy.mockRestore(); }
+  });
+});
+
+describe("tăng cường ảnh", () => {
+  const img = (w: number, h: number, f: (x: number, y: number) => number) => {
+    const d = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = f(x, y); d[i + 3] = 255; }
+    return d;
+  };
+  it("khử điểm nhiễu đơn lẻ", () => {
+    const d = img(5, 5, (x, y) => (x === 2 && y === 2 ? 255 : 100));
+    enhancePixels(d, 5, 5);
+    expect(d[(2 * 5 + 2) * 4]).toBeLessThan(200);
+  });
+  it("làm sáng ảnh tối", () => {
+    const d = img(8, 8, (x) => 20 + x * 5);
+    const before = d.reduce((s, v, i) => (i % 4 === 0 ? s + v : s), 0);
+    enhancePixels(d, 8, 8);
+    const after = d.reduce((s, v, i) => (i % 4 === 0 ? s + v : s), 0);
+    expect(after).toBeGreaterThan(before);
   });
 });
