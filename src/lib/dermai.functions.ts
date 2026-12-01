@@ -137,6 +137,15 @@ export const askDoctor = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     if ((remaining as number) < 0) throw new Error("QUOTA_EXCEEDED");
     try {
+      const res = await generateResponse({
+        model: MODEL,
+        instructions:
+          "Bạn là Bác sĩ AI của DermAI, trợ lý tư vấn da liễu tham khảo. Trả lời bằng tiếng Việt, rõ ràng, thân thiện, dưới 250 từ, dùng gạch đầu dòng khi hợp lý. " +
+          "Không kê đơn thuốc kê toa, không khẳng định chẩn đoán. Khi có dấu hiệu nguy hiểm, khuyên đi khám chuyên khoa ngay." +
+          (data.context ? `\nKết quả sàng lọc gần nhất của người dùng: ${data.context}` : ""),
+        input: data.messages.map((m) => ({ role: m.role, content: m.content })),
+      });
+      const reply = outputText(res);
       let consultationId = data.consultationId;
       if (!consultationId) {
         const { data: consultation, error: consultationError } = await context.supabase
@@ -156,11 +165,12 @@ export const askDoctor = createServerFn({ method: "POST" })
       const latestQuestion = data.messages.at(-1)?.content ?? "";
       const { error: messagesError } = await context.supabase.from("consultation_messages").insert([
         { consultation_id: consultationId, sender_id: context.userId, kind: "user", body: latestQuestion },
+        { consultation_id: consultationId, sender_id: context.userId, kind: "ai", body: reply },
       ]);
       if (messagesError) throw messagesError;
       const { error: touchError } = await context.supabase.from("consultations").update({ updated_at: new Date().toISOString(), status: "open" }).eq("id", consultationId);
       if (touchError) console.error("Consultation activity update failed", touchError.code);
-      return { remaining: remaining as number, consultationId };
+      return { reply, remaining: remaining as number, consultationId };
     } catch (e) {
       console.error(e);
       await context.supabase.rpc("refund_quota");

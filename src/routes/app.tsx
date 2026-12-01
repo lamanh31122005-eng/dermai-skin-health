@@ -35,7 +35,7 @@ export const Route = createFileRoute("/app")({
       { title: "Sàng lọc da bằng AI không cần đăng nhập - DermAI" },
       { name: "description", content: "Tải hoặc chụp ảnh vùng da, mô tả triệu chứng và nhận giải thích sàng lọc cùng hướng dẫn bước tiếp theo bằng AI." },
       { property: "og:title", content: "Sàng lọc da bằng AI - DermAI" },
-      { property: "og:description", content: "Sàng lọc tham khảo không cần đăng nhập; chỉ đăng nhập khi cần hỏi bác sĩ da liễu." },
+      { property: "og:description", content: "Sàng lọc tham khảo không cần đăng nhập; chỉ đăng nhập khi cần hỏi Bác sĩ AI." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -89,16 +89,6 @@ function AppPage() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
   const [consultationId, setConsultationId] = useState<string | null>(null);
-  const thread = useQuery({
-    queryKey: ["consultation-thread", consultationId],
-    enabled: Boolean(consultationId && userId),
-    refetchInterval: 10000,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("consultation_messages").select("id, kind, body").eq("consultation_id", consultationId!).neq("kind", "ai").order("created_at", { ascending: true });
-      if (error) throw error;
-      return data;
-    },
-  });
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [cameraStatus, setCameraStatus] = useState<"idle" | "requesting" | "ready" | "error">("idle");
@@ -273,7 +263,7 @@ function AppPage() {
         },
       });
       setConsultationId(response.consultationId);
-      await qc.invalidateQueries({ queryKey: ["consultation-thread", response.consultationId] });
+      setChat([...next, { role: "assistant", content: response.reply }]);
       await qc.invalidateQueries({ queryKey: ["user-dashboard"] });
       await qc.invalidateQueries({ queryKey: ["doctor-dashboard"] });
       await qc.invalidateQueries({ queryKey: ["admin-dashboard"] });
@@ -475,7 +465,7 @@ function AppPage() {
             </section>
 
             <section className="rounded-3xl border bg-card p-5 shadow-card">
-              <h2 className="flex items-center gap-2 text-lg font-semibold"><Stethoscope className="h-5 w-5 text-primary" /> 4. Hỏi bác sĩ da liễu</h2>
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><Stethoscope className="h-5 w-5 text-primary" /> 4. Hỏi Bác sĩ AI</h2>
               {!userId ? (
                 <div className="mt-4 rounded-2xl bg-secondary p-5 text-center">
                   <LockKeyhole className="mx-auto h-7 w-7 text-primary" />
@@ -485,17 +475,13 @@ function AppPage() {
                 </div>
               ) : (
                 <>
-                  <p className="mt-1 text-xs text-muted-foreground">Câu hỏi được gửi tới bác sĩ thật của DermAI; phản hồi sẽ hiện ở đây và trong trang cá nhân. Mỗi câu hỏi dùng 1 lượt; còn {left}/{max} lượt trong tháng này.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Mỗi câu hỏi dùng 1 lượt; còn {left}/{max} lượt trong tháng này.</p>
                   <div className="mt-3 max-h-80 space-y-3 overflow-y-auto">
                     {chat.length === 0 && <p className="text-sm text-muted-foreground">Ví dụ: “Tôi nên theo dõi dấu hiệu nào?”, “Khi nào cần đi khám?”</p>}
-                    {(thread.data ?? chat.map((m, i) => ({ id: String(i), kind: m.role === "user" ? "user" : "doctor", body: m.content }))).map((message) => (
-                      <div key={message.id} className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm ${message.kind === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-8 bg-muted"}`}>
-                        {message.kind === "doctor" && <div className="mb-1 text-xs font-semibold opacity-75">Bác sĩ</div>}
-                        {message.body}
-                      </div>
+                    {chat.map((message, index) => (
+                      <div key={index} className={`whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm ${message.role === "user" ? "ml-8 bg-primary text-primary-foreground" : "mr-8 bg-muted"}`}>{message.content}</div>
                     ))}
-                    {asking && <div className="mr-8 flex items-center gap-2 rounded-2xl bg-muted px-4 py-2.5 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Đang gửi câu hỏi...</div>}
-                    {!asking && thread.data && thread.data.at(-1)?.kind === "user" && <p className="text-xs text-muted-foreground">Đã gửi. Bác sĩ sẽ phản hồi sớm — bạn có thể quay lại sau.</p>}
+                    {asking && <div className="mr-8 flex items-center gap-2 rounded-2xl bg-muted px-4 py-2.5 text-sm"><Loader2 className="h-4 w-4 animate-spin" /> Bác sĩ AI đang trả lời...</div>}
                   </div>
                   <form onSubmit={sendQuestion} className="mt-3 flex gap-2">
                     <Textarea value={question} onChange={(event) => setQuestion(event.target.value)} rows={2} maxLength={2000}
