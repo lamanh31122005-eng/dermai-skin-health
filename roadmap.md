@@ -1,5 +1,6 @@
 # DermAI — công việc hiện tại
 
+- [ ] Tích hợp Cloudflare Workers AI cho VS Code và Cloudflare — đang chặn: AI Gateway hiện tại không chạy cục bộ; dự án không hỗ trợ tạo cấu hình triển khai Cloudflare Workers cần cho AI binding.
 - [ ] Hoàn thiện và kiểm thử quản trị thêm, sửa, xóa tài khoản, đồng bộ vai trò.
 - [ ] Sửa lịch sử hỏi AI và hiển thị xu hướng bệnh lý cho bác sĩ và quản trị.
 - [ ] Tối ưu yêu cầu phân tích AI, mô tả triệu chứng cụ thể và kiểm thử suy luận thật.
