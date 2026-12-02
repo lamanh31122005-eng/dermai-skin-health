@@ -19,21 +19,22 @@ export type Database = {
           created_at: string
           id: string
           kind: string
-          result: Json
+          result: NonNullable<Json>
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
           kind?: string
-          result: Json
+          result: NonNullable<Json>
           user_id: string
         }
         Update: {
           created_at?: string
           id?: string
           kind?: string
-          result?: Json
+          result?: NonNullable<Json>
           user_id?: string
         }
         Relationships: []
@@ -47,6 +48,7 @@ export type Database = {
           kind: string
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           consultation_id: string
@@ -92,6 +94,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           condition_name?: string | null
           context?: string | null
@@ -133,6 +136,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           avatar_url?: string | null
           created_at?: string
@@ -159,6 +163,7 @@ export type Database = {
           used: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           max_quota?: number
           quota_month?: string
@@ -181,6 +186,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -198,9 +204,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      consume_quota: { Args: never; Returns: number }
+      consume_quota: { Args: Record<PropertyKey, never>; Returns: number }
       get_quota: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           max_quota: number
           used: number
@@ -213,7 +219,7 @@ export type Database = {
         }
         Returns: boolean
       }
-      refund_quota: { Args: never; Returns: undefined }
+      refund_quota: { Args: Record<PropertyKey, never>; Returns: undefined }
       replace_account_role: {
         Args: {
           new_role: Database["public"]["Enums"]["app_role"]
