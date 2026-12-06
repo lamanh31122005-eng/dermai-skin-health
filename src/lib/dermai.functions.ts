@@ -1,53 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { generateResponse, GatewayError } from "@lovable.dev/ai-gateway";
+import { AI_PUBLIC_ERROR_PREFIX, extractAiText, parseAnalysisResult } from "./dermai-ai";
+import { callDermAi } from "./dermai-ai.server";
 import { DISEASE_GROUPS, type AnalysisResult } from "./dermai";
 
-const MODEL = "openai/gpt-6-astra" as const;
-
-const resultSchema = {
-  type: "object",
-  additionalProperties: false,
-  required: ["is_skin_image", "image_quality", "top", "differentials", "risk", "description", "symptoms", "suggestions"],
-  properties: {
-    is_skin_image: { type: "boolean" },
-    image_quality: { type: "string" },
-    top: {
-      type: "object",
-      additionalProperties: false,
-      required: ["name", "confidence"],
-      properties: { name: { type: "string" }, confidence: { type: "number" } },
-    },
-    differentials: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["name", "confidence"],
-        properties: { name: { type: "string" }, confidence: { type: "number" } },
-      },
-    },
-    risk: { type: "string", enum: ["low", "medium", "high"] },
-    description: { type: "string" },
-    symptoms: { type: "array", items: { type: "string" } },
-    suggestions: { type: "array", items: { type: "string" } },
-  },
-} as const;
-
-function outputText(res: unknown): string {
-  const r = res as { output_text?: string; output?: Array<{ type: string; content?: Array<{ type: string; text?: string }> }> };
-  if (typeof r.output_text === "string" && r.output_text) return r.output_text;
-  return (r.output ?? [])
-    .flatMap((o) => (o.type === "message" ? (o.content ?? []) : []))
-    .filter((c) => c.type === "output_text")
-    .map((c) => c.text ?? "")
-    .join("");
-}
-
 function friendlyError(e: unknown): Error {
-  if (e instanceof GatewayError) {
-    if (e.httpStatus === 429) return new Error("Hệ thống AI đang quá tải, vui lòng thử lại sau ít phút.");
-    if (e.httpStatus === 402) return new Error("Dịch vụ AI tạm hết hạn mức. Vui lòng liên hệ quản trị viên.");
+  if (e instanceof Error && e.message.startsWith(AI_PUBLIC_ERROR_PREFIX)) {
+    return new Error(e.message.slice(AI_PUBLIC_ERROR_PREFIX.length));
   }
   return new Error("Không thể xử lý yêu cầu lúc này. Vui lòng thử lại.");
 }
@@ -73,10 +32,8 @@ export const analyzeSkin = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     try {
-      const res = await generateResponse({
-        model: MODEL,
-        reasoning: { effort: "low" },
-        instructions:
+      const response = await callDermAi({
+        instructions: [
           "Bạn là mô-đun hỗ trợ sàng lọc da liễu DermAI, không phải bác sĩ và không đưa ra chẩn đoán. Ảnh đầu vào đã được chuẩn hóa 512x512 và căn giữa vùng tổn thương. " +
           "Kết hợp hình ảnh với mô tả triệu chứng do người dùng cung cấp; không suy diễn các thông tin y tế không có trong dữ liệu. " +
           "Hãy phân tích đặc trưng hình thái (màu sắc, bờ, vảy, sẩn, mụn mủ, đối xứng, kích thước) và chọn nhóm sàng lọc phù hợp nhất trong: " +
@@ -87,19 +44,14 @@ export const analyzeSkin = createServerFn({ method: "POST" })
           "description tối đa 120 từ. symptoms gồm 3-5 nhận xét cụ thể tách rõ 'Quan sát ảnh:', 'Bạn mô tả:' và 'Chưa có thông tin:'; nêu vị trí, thời gian, ngứa/đau, vảy/dịch nếu có dữ liệu, không liệt kê triệu chứng chung như đã có ở người dùng. " +
           "suggestions là 3 bước tiếp theo cụ thể, an toàn, không kê đơn; mỗi bước dưới 35 từ, ưu tiên theo dõi, tránh kích ứng và thời điểm cần gặp bác sĩ. " +
           "Nếu ảnh không phải vùng da hoặc quá mờ, đặt is_skin_image=false, top.name='Không xác định', confidence=0, risk='low' và hướng dẫn chụp lại; vẫn khuyên đi khám ngay nếu mô tả có dấu hiệu nguy hiểm. " +
-          "Viết toàn bộ bằng tiếng Việt, ngắn gọn, không khẳng định chẩn đoán.",
-        input: [
-          {
-            role: "user",
-            content: [
-              { type: "input_text", text: `Phân tích ảnh tổn thương da kết hợp mô tả sau: ${data.symptoms}` },
-              { type: "input_image", image_url: data.image, detail: "high" },
-            ],
-          },
-        ],
-        text: { verbosity: "low", format: { type: "json_schema", name: "derm_result", schema: resultSchema, strict: true } },
+          "Viết toàn bộ bằng tiếng Việt, ngắn gọn, không khẳng định chẩn đoán. Trả về duy nhất JSON hợp lệ, không dùng markdown, gồm các trường is_skin_image (boolean), image_quality (string), top (name, confidence), differentials (mảng name, confidence), risk (low|medium|high), description (string), symptoms (mảng string), suggestions (mảng string).",
+        ].join(" "),
+        messages: [{ role: "user", content: `Phân tích ảnh tổn thương da kết hợp mô tả sau: ${data.symptoms}` }],
+        image: data.image,
+        json: true,
+        maxTokens: 1100,
       });
-      const result = JSON.parse(outputText(res)) as AnalysisResult;
+      const result = parseAnalysisResult(extractAiText(response));
       return { result };
     } catch (e) {
       console.error(e);
@@ -137,15 +89,16 @@ export const askDoctor = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     if ((remaining as number) < 0) throw new Error("QUOTA_EXCEEDED");
     try {
-      const res = await generateResponse({
-        model: MODEL,
-        instructions:
+      const response = await callDermAi({
+        instructions: [
           "Bạn là Bác sĩ AI của DermAI, trợ lý tư vấn da liễu tham khảo. Trả lời bằng tiếng Việt, rõ ràng, thân thiện, dưới 250 từ, dùng gạch đầu dòng khi hợp lý. " +
           "Không kê đơn thuốc kê toa, không khẳng định chẩn đoán. Khi có dấu hiệu nguy hiểm, khuyên đi khám chuyên khoa ngay." +
           (data.context ? `\nKết quả sàng lọc gần nhất của người dùng: ${data.context}` : ""),
-        input: data.messages.map((m) => ({ role: m.role, content: m.content })),
+        ].join(" "),
+        messages: data.messages,
+        maxTokens: 500,
       });
-      const reply = outputText(res);
+      const reply = extractAiText(response);
       let consultationId = data.consultationId;
       if (!consultationId) {
         const { data: consultation, error: consultationError } = await context.supabase
