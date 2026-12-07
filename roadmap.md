@@ -1,6 +1,8 @@
 # DermAI — công việc hiện tại
 
-- [ ] Tích hợp Cloudflare Workers AI cho VS Code và Cloudflare — đang chặn: AI Gateway hiện tại không chạy cục bộ; dự án không hỗ trợ tạo cấu hình triển khai Cloudflare Workers cần cho AI binding.
+- [x] Tích hợp Cloudflare Workers AI trong bản Lovable; VS Code dùng Ollama cục bộ. Đã xác nhận kết nối và gọi thử Workers AI.
+- [ ] Kiểm thử phân tích ảnh thật bằng Workers AI trong ứng dụng và cài Ollama để kiểm thử trên máy VS Code.
+- [ ] Triển khai toàn bộ ứng dụng lên Cloudflare — đang chặn: quy trình Lovable hiện không hỗ trợ cấu hình triển khai này; dùng nút Publish của Lovable.
 - [ ] Hoàn thiện và kiểm thử quản trị thêm, sửa, xóa tài khoản, đồng bộ vai trò.
 - [ ] Sửa lịch sử hỏi AI và hiển thị xu hướng bệnh lý cho bác sĩ và quản trị.
 - [ ] Tối ưu yêu cầu phân tích AI, mô tả triệu chứng cụ thể và kiểm thử suy luận thật.

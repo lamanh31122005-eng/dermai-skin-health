@@ -37,3 +37,4 @@ use the editor.
 - Fetch consultation messages explicitly by consultation IDs under caller RLS and share history analytics across clinical dashboards; embedded relationships must not silently hide message history.
 - Replace account roles through the authenticated atomic database function; role deletion and insertion must not leave accounts without permissions.
 - Refresh role dashboards periodically and invalidate them after mutations so account and consultation changes reach other open sessions.
+- Keep AI inference server-side: use the linked Cloudflare connector in Lovable and local Ollama in VS Code, so credentials stay private and local images remain local.
