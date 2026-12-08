@@ -2,6 +2,7 @@
 
 - [x] Tích hợp Cloudflare Workers AI trong bản Lovable; VS Code dùng Ollama cục bộ. Đã xác nhận kết nối và gọi thử Workers AI.
 - [ ] Kiểm thử phân tích ảnh thật bằng Workers AI trong ứng dụng và cài Ollama để kiểm thử trên máy VS Code.
+- [ ] Đánh giá Vision Foundation Model kết hợp Few-shot Learning — cần bộ ảnh tham chiếu được bác sĩ gán nhãn và kiểm định trước khi dùng.
 - [ ] Triển khai toàn bộ ứng dụng lên Cloudflare — đang chặn: quy trình Lovable hiện không hỗ trợ cấu hình triển khai này; dùng nút Publish của Lovable.
 - [ ] Hoàn thiện và kiểm thử quản trị thêm, sửa, xóa tài khoản, đồng bộ vai trò.
 - [ ] Sửa lịch sử hỏi AI và hiển thị xu hướng bệnh lý cho bác sĩ và quản trị.

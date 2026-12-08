@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { AI_PUBLIC_ERROR_PREFIX, extractAiText, parseAnalysisResult } from "./dermai-ai";
 import { callDermAi } from "./dermai-ai.server";
-import { DISEASE_GROUPS, type AnalysisResult } from "./dermai";
+import { DISEASE_GROUPS } from "./dermai";
 
 function friendlyError(e: unknown): Error {
   if (e instanceof Error && e.message.startsWith(AI_PUBLIC_ERROR_PREFIX)) {
