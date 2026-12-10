@@ -42,7 +42,10 @@ export function extractAiText(payload: unknown): string {
     result?.["output_text"],
     firstChoiceContent(result?.["choices"]),
   ];
-  const text = candidates.find((candidate): candidate is string => typeof candidate === "string" && candidate.trim().length > 0);
+  const text = candidates.find(
+    (candidate): candidate is string =>
+      typeof candidate === "string" && candidate.trim().length > 0,
+  );
   if (!text) throw new Error("AI không trả về nội dung. Vui lòng thử lại.");
   return text.trim();
 }
@@ -71,7 +74,8 @@ function requireConfidence(value: unknown, field: string): number {
 export function parseAnalysisResult(text: string): AnalysisResult {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("AI không trả về kết quả có cấu trúc. Vui lòng thử lại.");
+  if (start < 0 || end <= start)
+    throw new Error("AI không trả về kết quả có cấu trúc. Vui lòng thử lại.");
 
   let value: unknown;
   try {

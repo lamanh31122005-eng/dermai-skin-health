@@ -49,8 +49,11 @@ describe("đọc phản hồi từ các mô hình DermAI", () => {
     vi.stubEnv("CLOUDFLARE_API_KEY", "test-connector-key");
     vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "test-account");
     vi.stubEnv("LOVABLE_API_KEY", "test-lovable-key");
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      new Response(JSON.stringify({ result: { response: "OK" }, success: true }), { status: 200 }),
+    const fetchMock = vi.fn<typeof fetch>(
+      async () =>
+        new Response(JSON.stringify({ result: { response: "OK" }, success: true }), {
+          status: 200,
+        }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -63,23 +66,28 @@ describe("đọc phản hồi từ các mô hình DermAI", () => {
 
     const call = fetchMock.mock.calls[0];
     if (!call) throw new Error("Cloudflare request was not sent.");
-    expect(String(call[0])).toContain("connector-gateway.lovable.dev/cloudflare/client/v4/accounts/test-account/ai/run/");
+    expect(String(call[0])).toContain(
+      "connector-gateway.lovable.dev/cloudflare/client/v4/accounts/test-account/ai/run/",
+    );
     const body = call[1]?.body;
     if (typeof body !== "string") throw new Error("Cloudflare request body was missing.");
     const payload = JSON.parse(body) as { messages?: Array<{ content?: unknown }> };
     const lastMessage = payload.messages?.at(-1);
-    if (!Array.isArray(lastMessage?.content)) throw new Error("Cloudflare image content was missing.");
+    if (!Array.isArray(lastMessage?.content))
+      throw new Error("Cloudflare image content was missing.");
     const imagePart = lastMessage.content[1];
-    if (!imagePart || typeof imagePart !== "object") throw new Error("Cloudflare image part was missing.");
+    if (!imagePart || typeof imagePart !== "object")
+      throw new Error("Cloudflare image part was missing.");
     const imageUrl = (imagePart as Record<string, unknown>)["image_url"];
-    if (!imageUrl || typeof imageUrl !== "object") throw new Error("Cloudflare image URL was missing.");
+    if (!imageUrl || typeof imageUrl !== "object")
+      throw new Error("Cloudflare image URL was missing.");
     expect((imageUrl as Record<string, unknown>)["url"]).toBe("data:image/jpeg;base64,abc123");
   });
 
   it("gửi ảnh cục bộ sang Ollama dưới dạng base64", async () => {
     vi.stubEnv("DERMAI_AI_PROVIDER", "ollama");
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      new Response(JSON.stringify({ message: { content: "OK" } }), { status: 200 }),
+    const fetchMock = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ message: { content: "OK" } }), { status: 200 }),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -95,7 +103,10 @@ describe("đọc phản hồi từ các mô hình DermAI", () => {
     expect(String(call[0])).toBe("http://127.0.0.1:11434/api/chat");
     const body = call[1]?.body;
     if (typeof body !== "string") throw new Error("Ollama request body was missing.");
-    const payload = JSON.parse(body) as { messages?: Array<Record<string, unknown>>; model?: string };
+    const payload = JSON.parse(body) as {
+      messages?: Array<Record<string, unknown>>;
+      model?: string;
+    };
     expect(payload.model).toBe("llama3.2-vision:11b");
     expect(payload.messages?.at(-1)?.["images"]).toEqual(["abc123"]);
   });

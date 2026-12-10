@@ -26,12 +26,22 @@ function publicError(message: string): Error {
 
 function providerError(status: number, provider: Provider): Error {
   if (provider === "ollama") {
-    if (status === 404) return publicError("Mô hình AI cục bộ chưa được tải. Hãy mở Ollama và tải mô hình theo hướng dẫn.");
+    if (status === 404)
+      return publicError(
+        "Mô hình AI cục bộ chưa được tải. Hãy mở Ollama và tải mô hình theo hướng dẫn.",
+      );
     return publicError("Ollama không xử lý được yêu cầu. Vui lòng thử lại.");
   }
-  if (status === 401 || status === 403) return publicError("Cloudflare AI chưa cho phép yêu cầu này. Hãy kiểm tra kết nối và quyền truy cập.");
-  if (status === 402) return publicError("Cloudflare AI đã chạm giới hạn sử dụng hoặc yêu cầu gói có thanh toán.");
-  if (status === 429) return publicError("Cloudflare AI đang quá tải hoặc đã chạm giới hạn lượt. Vui lòng thử lại sau.");
+  if (status === 401 || status === 403)
+    return publicError(
+      "Cloudflare AI chưa cho phép yêu cầu này. Hãy kiểm tra kết nối và quyền truy cập.",
+    );
+  if (status === 402)
+    return publicError("Cloudflare AI đã chạm giới hạn sử dụng hoặc yêu cầu gói có thanh toán.");
+  if (status === 429)
+    return publicError(
+      "Cloudflare AI đang quá tải hoặc đã chạm giới hạn lượt. Vui lòng thử lại sau.",
+    );
   if (status === 404) return publicError("Không tìm thấy mô hình Cloudflare AI đã cấu hình.");
   return publicError("Cloudflare AI chưa xử lý được yêu cầu. Vui lòng thử lại.");
 }
@@ -94,7 +104,8 @@ function cloudflareMessages(task: DermAiRequest) {
     { role: "system", content: task.instructions },
   ];
   task.messages.forEach((message, index) => {
-    const isImageMessage = Boolean(task.image) && index === task.messages.length - 1 && message.role === "user";
+    const isImageMessage =
+      Boolean(task.image) && index === task.messages.length - 1 && message.role === "user";
     conversation.push({
       role: message.role,
       content: isImageMessage
@@ -116,7 +127,9 @@ async function callCloudflare(task: DermAiRequest): Promise<unknown> {
     throw publicError("Kết nối Cloudflare Workers AI chưa được cấu hình cho ứng dụng.");
   }
 
-  const gateway = (process.env["CONNECTOR_GATEWAY_BASE_URL"] ?? "https://connector-gateway.lovable.dev").replace(/\/$/, "");
+  const gateway = (
+    process.env["CONNECTOR_GATEWAY_BASE_URL"] ?? "https://connector-gateway.lovable.dev"
+  ).replace(/\/$/, "");
   const url = `${gateway}/cloudflare/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${CLOUDFLARE_MODEL}`;
   const payload = await requestJson(
     url,
@@ -144,7 +157,8 @@ async function callOllama(task: DermAiRequest): Promise<unknown> {
   const messages = [
     { role: "system", content: task.instructions },
     ...task.messages.map((message, index) => {
-      const isImageMessage = Boolean(task.image) && index === task.messages.length - 1 && message.role === "user";
+      const isImageMessage =
+        Boolean(task.image) && index === task.messages.length - 1 && message.role === "user";
       const content = isImageMessage && task.image ? base64FromDataUrl(task.image) : undefined;
       return {
         role: message.role,
@@ -173,9 +187,11 @@ async function callOllama(task: DermAiRequest): Promise<unknown> {
 
 export async function callDermAi(task: DermAiRequest): Promise<unknown> {
   const configuredProvider = process.env["DERMAI_AI_PROVIDER"];
-  const provider: Provider = configuredProvider === "cloudflare" || (!configuredProvider && process.env["CLOUDFLARE_API_KEY"])
-    ? "cloudflare"
-    : "ollama";
+  const provider: Provider =
+    configuredProvider === "cloudflare" ||
+    (!configuredProvider && process.env["CLOUDFLARE_API_KEY"])
+      ? "cloudflare"
+      : "ollama";
 
   if (provider === "cloudflare") return callCloudflare(task);
   return callOllama(task);
