@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { getUserDashboard } from "@/lib/dashboard.functions";
 import { updateMyProfile } from "@/lib/account.functions";
-import { remainingQuota } from "@/lib/dermai";
+import { clampConfidence, remainingQuota, RISK_INFO } from "@/lib/dermai";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -66,10 +66,11 @@ function UserDashboard() {
 
   return (
     <DashboardShell title={`Xin chào, ${data.profile.displayName}`} subtitle="Theo dõi hạn mức, hồ sơ và các phản hồi dành cho bạn." roles={data.roles}>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border bg-card p-5 shadow-card"><div className="text-sm text-muted-foreground">Lượt hỏi còn lại tháng này</div><div className="mt-2 text-3xl font-bold text-primary">{left}/{data.quota.max}</div><Progress value={(left / data.quota.max) * 100} className="mt-3" /></div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border bg-card p-5 shadow-card"><div className="text-sm text-muted-foreground">Lượt hỏi còn lại tháng này</div><div className="mt-2 text-3xl font-bold text-primary">{left}/{data.quota.max}</div><Progress value={data.quota.max === 0 ? 0 : (left / data.quota.max) * 100} className="mt-3" /></div>
         <div className="rounded-2xl border bg-card p-5 shadow-card"><div className="text-sm text-muted-foreground">Cuộc tư vấn</div><div className="mt-2 text-3xl font-bold">{data.consultations.length}</div></div>
         <div className="rounded-2xl border bg-card p-5 shadow-card"><div className="text-sm text-muted-foreground">Đã có phản hồi</div><div className="mt-2 text-3xl font-bold text-success">{data.consultations.filter((item) => item.status === "answered").length}</div></div>
+        <div className="rounded-2xl border bg-card p-5 shadow-card"><div className="text-sm text-muted-foreground">Kết quả sàng lọc đã lưu</div><div className="mt-2 text-3xl font-bold">{data.analysisHistory.length}</div></div>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[20rem_1fr]">
@@ -104,6 +105,55 @@ function UserDashboard() {
           )}
         </section>
       </div>
+
+      <section className="mt-6 rounded-3xl border bg-card p-5 shadow-card">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-lg font-semibold">Lịch sử sàng lọc của tôi</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Chỉ bạn mới xem được kết quả và ghi chú đã lưu. Ảnh không được lưu.
+            </p>
+          </div>
+          <Button asChild variant="outline"><Link to="/app">Tạo lần sàng lọc mới</Link></Button>
+        </div>
+        {data.analysisHistory.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            Chưa có kết quả sàng lọc đã lưu.
+          </p>
+        ) : (
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {data.analysisHistory.map((entry) => (
+              <article key={entry.id} className="rounded-2xl border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="font-semibold">{entry.result.top.name}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {new Intl.DateTimeFormat("vi-VN", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(entry.createdAt))}
+                    </div>
+                  </div>
+                  <div className="rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
+                    Ưu tiên {RISK_INFO[entry.result.risk].label}
+                  </div>
+                </div>
+                <div className="mt-3 text-sm text-muted-foreground">
+                  Mức phù hợp ước tính: {clampConfidence(entry.result.top.confidence)}% · chưa
+                  hiệu chuẩn lâm sàng
+                </div>
+                <p className="mt-2 text-sm">{entry.result.description}</p>
+                {entry.notes && (
+                  <div className="mt-3 rounded-xl bg-muted p-3 text-sm">
+                    <span className="font-medium">Ghi chú của bạn: </span>
+                    {entry.notes}
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </DashboardShell>
   );
 }

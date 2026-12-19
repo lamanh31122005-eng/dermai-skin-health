@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { APP_ROLES, type AppRole, type Consultation } from "./account";
 import { attachHistory } from "./consultation-history";
+import { parseAnalysisResult } from "./dermai-ai";
+import { getFewShotAdminClient } from "./few-shot.server";
 
 interface ConsultationRow {
   id: string;
@@ -62,7 +64,7 @@ function validEmail(value: unknown): value is string {
 export const getUserDashboard = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const [quotaResult, consultationsResult, profileResult, rolesResult] = await Promise.all([
+    const [quotaResult, consultationsResult, analysesResult, profileResult, rolesResult] = await Promise.all([
       context.supabase.rpc("get_quota"),
       context.supabase
         .from("consultations")
@@ -70,20 +72,69 @@ export const getUserDashboard = createServerFn({ method: "GET" })
         .eq("user_id", context.userId)
         .order("updated_at", { ascending: false })
         .limit(50),
+      context.supabase
+        .from("analyses")
+        .select("id, kind, result, created_at")
+        .eq("user_id", context.userId)
+        .eq("kind", "skin-screening")
+        .order("created_at", { ascending: false })
+        .limit(50),
       context.supabase.from("profiles").select("display_name, specialty").eq("user_id", context.userId).single(),
       context.supabase.from("user_roles").select("role").eq("user_id", context.userId),
     ]);
     if (quotaResult.error) throw new Error(quotaResult.error.message);
     if (consultationsResult.error) throw new Error(consultationsResult.error.message);
+    if (analysesResult.error) throw new Error(analysesResult.error.message);
     if (profileResult.error) throw new Error(profileResult.error.message);
     if (rolesResult.error) throw new Error(rolesResult.error.message);
     const quota = Array.isArray(quotaResult.data) ? quotaResult.data[0] : quotaResult.data;
+    const analysisHistory = (analysesResult.data ?? []).map((row) => {
+      const saved = row.result as Record<string, unknown>;
+      return {
+        id: row.id,
+        createdAt: row.created_at,
+        result: parseAnalysisResult(JSON.stringify(saved)),
+        notes: typeof saved["patient_notes"] === "string" ? saved["patient_notes"] : "",
+      };
+    });
     return {
       profile: { displayName: profileResult.data.display_name, specialty: profileResult.data.specialty },
       roles: (rolesResult.data ?? []).map((row) => row.role) as AppRole[],
       quota: { used: quota?.used ?? 0, max: quota?.max_quota ?? 15 },
+      analysisHistory,
       consultations: await loadHistory(context.supabase, (consultationsResult.data ?? []) as Omit<ConsultationRow, "consultation_messages">[], new Map([[context.userId, profileResult.data.display_name]])),
     };
+  });
+
+export const saveAnalysisHistory = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { result: unknown; notes: string }) => {
+    let serialized: string | undefined;
+    try {
+      serialized = JSON.stringify(input?.result);
+    } catch {
+      throw new Error("Kết quả sàng lọc không hợp lệ.");
+    }
+    if (!serialized || serialized.length > 20_000)
+      throw new Error("Kết quả sàng lọc không hợp lệ.");
+    const result = parseAnalysisResult(serialized);
+    const notes = typeof input?.notes === "string" ? input.notes.trim() : "";
+    if (notes.length > 2000) throw new Error("Ghi chú không được vượt quá 2.000 ký tự.");
+    return { result, notes };
+  })
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: saved, error } = await supabaseAdmin
+      .from("analyses")
+      .insert({
+        user_id: context.userId,
+        kind: "skin-screening",
+        result: { ...data.result, patient_notes: data.notes },
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error("Không thể lưu kết quả vào lịch sử của bạn.");
+    return { id: saved.id };
   });
 
 export const getDoctorDashboard = createServerFn({ method: "GET" })
@@ -153,20 +204,37 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const now = new Date();
     const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-    const [usersResult, profilesResult, rolesResult, quotaResult, consultationsResult, aiMessagesResult] = await Promise.all([
+    const [
+      usersResult,
+      profilesResult,
+      rolesResult,
+      quotaResult,
+      consultationsResult,
+      aiMessagesResult,
+      reviewersResult,
+    ] = await Promise.all([
       supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 }),
       supabaseAdmin.from("profiles").select("user_id, display_name, specialty"),
       supabaseAdmin.from("user_roles").select("user_id, role"),
       supabaseAdmin.from("user_quota").select("user_id, used, max_quota, quota_month"),
       context.supabase.from("consultations").select(consultationSelection, { count: "exact" }).order("updated_at", { ascending: false }),
       supabaseAdmin.from("consultation_messages").select("id", { count: "exact", head: true }).eq("kind", "ai").gte("created_at", monthStart),
+      getFewShotAdminClient().from("few_shot_reviewers").select("user_id"),
     ]);
     if (usersResult.error) throw new Error(usersResult.error.message);
-    for (const result of [profilesResult, rolesResult, quotaResult, consultationsResult, aiMessagesResult]) {
+    for (const result of [
+      profilesResult,
+      rolesResult,
+      quotaResult,
+      consultationsResult,
+      aiMessagesResult,
+      reviewersResult,
+    ]) {
       if (result.error) throw new Error(result.error.message);
     }
     const profiles = new Map((profilesResult.data ?? []).map((profile) => [profile.user_id, profile]));
     const quotas = new Map((quotaResult.data ?? []).map((quota) => [quota.user_id, quota]));
+    const fewShotReviewerIds = new Set((reviewersResult.data ?? []).map((row) => row.user_id));
     const roles = new Map<string, AppRole[]>();
     for (const row of rolesResult.data ?? []) roles.set(row.user_id, [...(roles.get(row.user_id) ?? []), row.role]);
     return {
@@ -184,9 +252,38 @@ export const getAdminDashboard = createServerFn({ method: "GET" })
         displayName: profiles.get(account.id)?.display_name ?? "Người dùng",
         specialty: profiles.get(account.id)?.specialty ?? null,
         roles: roles.get(account.id) ?? ["user"],
+        canReviewFewShot: fewShotReviewerIds.has(account.id),
         quota: { used: quotas.get(account.id)?.quota_month === monthStart.slice(0, 10) ? quotas.get(account.id)?.used ?? 0 : 0, max: quotas.get(account.id)?.max_quota ?? 15 },
       })),
     };
+  });
+
+export const setAccountQuota = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { userId: string; maxQuota: number }) => {
+    if (!validUserId(input?.userId)) throw new Error("Tài khoản không hợp lệ.");
+    if (!Number.isInteger(input.maxQuota) || input.maxQuota < 0 || input.maxQuota > 1000)
+      throw new Error("Hạn mức cần là số nguyên từ 0 đến 1.000 lượt mỗi tháng.");
+    return { userId: input.userId, maxQuota: input.maxQuota };
+  })
+  .handler(async ({ data, context }) => {
+    const { data: allowed, error: roleError } = await context.supabase.rpc("has_role", {
+      _user_id: context.userId,
+      _role: "admin",
+    });
+    if (roleError) throw new Error(roleError.message);
+    if (!allowed) throw new Error("ADMIN_REQUIRED");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: target, error: targetError } = await supabaseAdmin.auth.admin.getUserById(
+      data.userId,
+    );
+    if (targetError) throw new Error(targetError.message);
+    if (!target.user) throw new Error("Không tìm thấy tài khoản.");
+    const { error } = await supabaseAdmin
+      .from("user_quota")
+      .upsert({ user_id: data.userId, max_quota: data.maxQuota }, { onConflict: "user_id" });
+    if (error) throw new Error("Không thể cập nhật hạn mức tài khoản.");
+    return { ok: true };
   });
 
 export const createAccount = createServerFn({ method: "POST" })

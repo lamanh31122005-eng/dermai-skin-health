@@ -11,9 +11,17 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { createAccount, deleteAccount, getAdminDashboard, updateAccount } from "@/lib/dashboard.functions";
+import {
+  createAccount,
+  deleteAccount,
+  getAdminDashboard,
+  setAccountQuota,
+  updateAccount,
+} from "@/lib/dashboard.functions";
 import { APP_ROLES, ROLE_LABELS, type AppRole } from "@/lib/account";
 import { ClinicalHistory } from "@/components/ClinicalHistory";
+import { Switch } from "@/components/ui/switch";
+import { setFewShotReviewer } from "@/lib/few-shot.functions";
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -35,6 +43,7 @@ interface AdminAccount {
   displayName: string;
   specialty: string | null;
   roles: AppRole[];
+  canReviewFewShot: boolean;
   quota: { used: number; max: number };
 }
 
@@ -47,11 +56,13 @@ function primaryRole(account: AdminAccount): AppRole {
 function AccountEditor({ account, onClose, onSaved }: { account: AdminAccount | null; onClose: () => void; onSaved: () => Promise<void> }) {
   const create = useServerFn(createAccount);
   const update = useServerFn(updateAccount);
+  const setQuota = useServerFn(setAccountQuota);
   const [email, setEmail] = useState(account?.email ?? "");
   const [displayName, setDisplayName] = useState(account?.displayName ?? "");
   const [password, setPassword] = useState("");
   const [specialty, setSpecialty] = useState(account?.specialty ?? "");
   const [role, setRole] = useState<AppRole>(account ? primaryRole(account) : "user");
+  const [maxQuota, setMaxQuota] = useState(account?.quota.max ?? 15);
   const [saving, setSaving] = useState(false);
 
   async function save(event: React.FormEvent) {
@@ -59,11 +70,15 @@ function AccountEditor({ account, onClose, onSaved }: { account: AdminAccount | 
     setSaving(true);
     try {
       const payload = { email: email.trim(), displayName: displayName.trim(), specialty: specialty.trim(), role };
+      let userId = account?.id;
       if (account) {
         await update({ data: { ...payload, userId: account.id, ...(password ? { password } : {}) } });
       } else {
-        await create({ data: { ...payload, password } });
+        const created = await create({ data: { ...payload, password } });
+        userId = created.userId;
       }
+      if (!userId) throw new Error("Không xác định được tài khoản cần cập nhật hạn mức.");
+      await setQuota({ data: { userId, maxQuota } });
       await onSaved();
       toast.success(account ? "Đã cập nhật tài khoản và vai trò." : "Đã tạo tài khoản mới, có thể đăng nhập ngay.");
       onClose();
@@ -84,6 +99,22 @@ function AccountEditor({ account, onClose, onSaved }: { account: AdminAccount | 
         <div className="space-y-1.5"><Label htmlFor="account-role">Vai trò</Label><Select value={role} onValueChange={(value) => setRole(value as AppRole)}><SelectTrigger id="account-role"><SelectValue /></SelectTrigger><SelectContent>{APP_ROLES.map((item) => <SelectItem key={item} value={item}>{ROLE_LABELS[item]}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-1.5"><Label htmlFor="account-password">{account ? "Mật khẩu mới (không bắt buộc)" : "Mật khẩu"}</Label><Input id="account-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={account ? 8 : 8} required={!account} placeholder={account ? "Để trống nếu giữ nguyên" : "Tối thiểu 8 ký tự"} /></div>
       </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="account-quota">Hạn mức hỏi AI mỗi tháng</Label>
+        <Input
+          id="account-quota"
+          type="number"
+          min={0}
+          max={1000}
+          step={1}
+          value={maxQuota}
+          onChange={(event) => setMaxQuota(Number(event.target.value))}
+          required
+        />
+        <p className="text-xs text-muted-foreground">
+          Hạn mức hiện dùng chung theo tháng cho mọi vai trò; 0 sẽ khóa lượt hỏi AI.
+        </p>
+      </div>
       {role === "doctor" && <div className="space-y-1.5"><Label htmlFor="account-specialty">Chuyên khoa</Label><Input id="account-specialty" value={specialty} onChange={(event) => setSpecialty(event.target.value)} maxLength={120} placeholder="Ví dụ: Da liễu" /></div>}
       <div className="flex justify-end gap-2 border-t pt-4"><Button type="button" variant="outline" onClick={onClose} disabled={saving}>Hủy</Button><Button type="submit" variant="hero" disabled={saving}>{saving ? "Đang lưu..." : account ? "Lưu thay đổi" : "Tạo tài khoản"}</Button></div>
     </form>
@@ -94,11 +125,13 @@ function AdminDashboard() {
   const queryClient = useQueryClient();
   const fetchDashboard = useServerFn(getAdminDashboard);
   const removeAccount = useServerFn(deleteAccount);
+  const updateFewShotReviewer = useServerFn(setFewShotReviewer);
   const { data, error, isLoading } = useQuery({ queryKey: ["admin-dashboard"], queryFn: fetchDashboard, refetchInterval: 15000 });
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<AdminAccount | null>(null);
   const [deleting, setDeleting] = useState<AdminAccount | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [reviewerBusy, setReviewerBusy] = useState<string | null>(null);
 
   async function refresh() {
     await queryClient.invalidateQueries();
@@ -116,6 +149,27 @@ function AdminDashboard() {
       toast.error(deleteError instanceof Error ? deleteError.message : "Không thể xóa tài khoản.");
     } finally {
       setDeleteBusy(false);
+    }
+  }
+
+  async function toggleReviewer(account: AdminAccount, enabled: boolean) {
+    setReviewerBusy(account.id);
+    try {
+      await updateFewShotReviewer({ data: { userId: account.id, enabled } });
+      await queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] });
+      toast.success(
+        enabled
+          ? `Đã cấp quyền reviewer cho ${account.email}.`
+          : `Đã thu hồi quyền reviewer của ${account.email}.`,
+      );
+    } catch (reviewerError) {
+      toast.error(
+        reviewerError instanceof Error
+          ? reviewerError.message
+          : "Không thể cập nhật quyền reviewer.",
+      );
+    } finally {
+      setReviewerBusy(null);
     }
   }
 
@@ -139,14 +193,31 @@ function AdminDashboard() {
           <Button variant="hero" onClick={() => { setEditing(null); setEditorOpen(true); }}><Plus className="h-4 w-4" />Thêm tài khoản</Button>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left text-sm">
-            <thead className="bg-muted text-xs text-muted-foreground"><tr><th className="px-5 py-3 font-medium">Tài khoản</th><th className="px-5 py-3 font-medium">Chuyên khoa</th><th className="px-5 py-3 font-medium">Vai trò</th><th className="px-5 py-3 font-medium">Hạn mức tháng</th><th className="px-5 py-3 text-right font-medium">Thao tác</th></tr></thead>
+          <table className="w-full min-w-[1050px] text-left text-sm">
+            <thead className="bg-muted text-xs text-muted-foreground"><tr><th className="px-5 py-3 font-medium">Tài khoản</th><th className="px-5 py-3 font-medium">Chuyên khoa</th><th className="px-5 py-3 font-medium">Vai trò</th><th className="px-5 py-3 font-medium">Reviewer few-shot</th><th className="px-5 py-3 font-medium">Hạn mức tháng</th><th className="px-5 py-3 text-right font-medium">Thao tác</th></tr></thead>
             <tbody className="divide-y">
               {(data.accounts as AdminAccount[]).map((account) => (
                 <tr key={account.id}>
                   <td className="px-5 py-4"><div className="font-medium">{account.displayName}</div><div className="text-xs text-muted-foreground">{account.email}</div></td>
                   <td className="px-5 py-4">{account.specialty ?? "—"}</td>
                   <td className="px-5 py-4"><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground">{ROLE_LABELS[primaryRole(account)]}</span></td>
+                  <td className="px-5 py-4">
+                    {account.roles.includes("doctor") ? (
+                      <div className="flex items-center gap-2">
+                        <Switch
+                          checked={account.canReviewFewShot}
+                          disabled={reviewerBusy === account.id}
+                          aria-label={`Quyền reviewer few-shot cho ${account.email}`}
+                          onCheckedChange={(enabled) => void toggleReviewer(account, enabled)}
+                        />
+                        <span className="text-xs text-muted-foreground">
+                          {account.canReviewFewShot ? "Được duyệt" : "Chỉ gửi ảnh"}
+                        </span>
+                      </div>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td className="px-5 py-4">Còn {Math.max(0, account.quota.max - account.quota.used)}/{account.quota.max}</td>
                   <td className="px-5 py-4"><div className="flex justify-end gap-2"><Button type="button" variant="outline" size="sm" onClick={() => { setEditing(account); setEditorOpen(true); }}><Pencil className="h-4 w-4" />Sửa</Button><Button type="button" variant="outline" size="sm" className="text-destructive" onClick={() => setDeleting(account)}><Trash2 className="h-4 w-4" />Xóa</Button></div></td>
                 </tr>

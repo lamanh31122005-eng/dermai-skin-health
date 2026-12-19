@@ -5,10 +5,16 @@ const DEFAULT_LOCAL_MODEL = "llama3.2-vision:11b";
 
 export type DermAiMessage = { role: "user" | "assistant"; content: string };
 
+export interface DermAiFewShotExample {
+  image: string;
+  label: string;
+}
+
 export interface DermAiRequest {
   instructions: string;
   messages: DermAiMessage[];
   image?: string;
+  fewShotExamples?: DermAiFewShotExample[];
   json?: boolean;
   maxTokens: number;
 }
@@ -103,6 +109,22 @@ function cloudflareMessages(task: DermAiRequest) {
   const conversation: Array<{ role: "system" | "user" | "assistant"; content: unknown }> = [
     { role: "system", content: task.instructions },
   ];
+  task.fewShotExamples?.forEach((example) => {
+    conversation.push({
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: "Ảnh mẫu đã được reviewer là bác sĩ phê duyệt; nhãn tham khảo: " + example.label,
+        },
+        { type: "image_url", image_url: { url: example.image } },
+      ],
+    });
+    conversation.push({
+      role: "assistant",
+      content: `Nhãn tham khảo của ảnh mẫu: ${example.label}.`,
+    });
+  });
   task.messages.forEach((message, index) => {
     const isImageMessage =
       Boolean(task.image) && index === task.messages.length - 1 && message.role === "user";
@@ -156,6 +178,17 @@ async function callOllama(task: DermAiRequest): Promise<unknown> {
   const model = process.env["OLLAMA_MODEL"] ?? DEFAULT_LOCAL_MODEL;
   const messages = [
     { role: "system", content: task.instructions },
+    ...(task.fewShotExamples ?? []).flatMap((example) => [
+      {
+        role: "user" as const,
+        content: "Ảnh mẫu đã được reviewer là bác sĩ phê duyệt; nhãn tham khảo: " + example.label,
+        images: [base64FromDataUrl(example.image)],
+      },
+      {
+        role: "assistant" as const,
+        content: `Nhãn tham khảo của ảnh mẫu: ${example.label}.`,
+      },
+    ]),
     ...task.messages.map((message, index) => {
       const isImageMessage =
         Boolean(task.image) && index === task.messages.length - 1 && message.role === "user";

@@ -109,6 +109,7 @@ export function parseAnalysisResult(text: string): AnalysisResult {
   }
 
   return {
+    clinicalComparisonStatus: "pending",
     is_skin_image: result["is_skin_image"],
     image_quality: requireString(result["image_quality"], "image_quality"),
     top: {

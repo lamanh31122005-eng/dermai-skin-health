@@ -5,6 +5,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  BookmarkPlus,
   Camera,
   LayoutDashboard,
   Loader2,
@@ -25,6 +26,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { Logo } from "@/components/Logo";
 import { analyzeSkin, askDoctor, getQuota } from "@/lib/dermai.functions";
+import { saveAnalysisHistory } from "@/lib/dashboard.functions";
 import { getMyAccount } from "@/lib/account.functions";
 import { dashboardPath } from "@/lib/account";
 import { clampConfidence, preprocessImage, remainingQuota, RISK_INFO, type AnalysisResult } from "@/lib/dermai";
@@ -63,6 +65,7 @@ function AppPage() {
   const fetchAccount = useServerFn(getMyAccount);
   const analyze = useServerFn(analyzeSkin);
   const ask = useServerFn(askDoctor);
+  const saveHistory = useServerFn(saveAnalysisHistory);
 
   const [userId, setUserId] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -87,6 +90,8 @@ function AppPage() {
   const [symptoms, setSymptoms] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [historySaving, setHistorySaving] = useState(false);
+  const [historySaved, setHistorySaved] = useState(false);
   const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
   const [consultationId, setConsultationId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
@@ -179,8 +184,8 @@ function AppPage() {
 
   function onFile(file?: File): void {
     if (!file) return;
-    if (!["image/jpeg", "image/png"].includes(file.type)) {
-      toast.error("Chỉ hỗ trợ ảnh .jpg, .jpeg, .png");
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Chỉ hỗ trợ ảnh .jpg, .jpeg, .png hoặc .webp");
       return;
     }
     const url = URL.createObjectURL(file);
@@ -228,6 +233,8 @@ function AppPage() {
   async function runAnalysis() {
     if (!preview || symptoms.trim().length < 3) return;
     setBusy(true);
+    setResult(null);
+    setHistorySaved(false);
     try {
       const response = await analyze({ data: { image: preview, symptoms } });
       setResult(response.result);
@@ -237,6 +244,21 @@ function AppPage() {
       toast.error(error instanceof Error ? error.message : "Không thể phân tích lúc này. Vui lòng thử lại.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveResultToHistory() {
+    if (!result || !userId || historySaved) return;
+    setHistorySaving(true);
+    try {
+      await saveHistory({ data: { result, notes: symptoms } });
+      setHistorySaved(true);
+      await qc.invalidateQueries({ queryKey: ["user-dashboard"] });
+      toast.success("Đã lưu kết quả và ghi chú vào lịch sử của bạn.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Không thể lưu kết quả.");
+    } finally {
+      setHistorySaving(false);
     }
   }
 
@@ -364,10 +386,10 @@ function AppPage() {
                     className="flex h-full w-full flex-col items-center justify-center gap-3 border-2 border-dashed border-border text-muted-foreground transition hover:border-primary hover:text-primary">
                     <Upload className="h-10 w-10" />
                     <span className="font-medium">Nhấn hoặc kéo thả ảnh vào đây</span>
-                    <span className="px-4 text-center text-xs">JPG, JPEG, PNG · vùng tổn thương nên nằm giữa ảnh</span>
+                    <span className="px-4 text-center text-xs">JPG, JPEG, PNG, WEBP · vùng tổn thương nên nằm giữa ảnh</span>
                   </button>
                 )}
-                <input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" className="hidden" onChange={(event) => onFile(event.target.files?.[0])} />
+                <input ref={fileRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="hidden" onChange={(event) => onFile(event.target.files?.[0])} />
               </div>
 
               <div className="mt-4 flex flex-wrap gap-2">
@@ -420,6 +442,18 @@ function AppPage() {
                   {!result.is_skin_image && (
                     <div className="flex gap-2 rounded-xl bg-warning/15 p-3 text-sm text-warning-foreground"><AlertTriangle className="h-4 w-4 shrink-0" /> {result.image_quality}</div>
                   )}
+                  <div className="rounded-xl border bg-secondary p-3 text-sm text-secondary-foreground">
+                    <div className="font-semibold">
+                      {result.clinicalComparisonStatus === "pending"
+                        ? "So sánh lâm sàng: đang chờ"
+                        : "Đã có ảnh mẫu được bác sĩ gán nhãn"}
+                    </div>
+                    <p className="mt-1 text-xs">
+                      {result.clinicalComparisonStatus === "pending"
+                        ? "Chưa có ảnh mẫu được bác sĩ gán nhãn; kết quả hiện tại là sàng lọc AI độc lập."
+                        : "Ảnh mẫu chỉ dùng làm tham khảo few-shot; hệ thống chưa được kiểm định lâm sàng."}
+                    </p>
+                  </div>
                   <div>
                     <div className="text-xs uppercase tracking-wide text-muted-foreground">Nhóm sàng lọc gợi ý</div>
                     <div className="mt-1 flex items-end justify-between gap-3">
@@ -457,6 +491,33 @@ function AppPage() {
                     <div><div className="mb-1 text-sm font-semibold">Dấu hiệu từ ảnh và triệu chứng của bạn</div><ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">{result.symptoms.map((symptom) => <li key={symptom}>{symptom}</li>)}</ul></div>
                     <div className="text-sm text-muted-foreground">Nếu sốt cao, đau tăng nhanh, sưng lan rộng, chảy mủ hoặc tổn thương thay đổi nhanh, hãy đi khám trực tiếp thay vì chờ kết quả AI.</div>
                   </div>
+                  {userId ? (
+                    <div className="border-t pt-4">
+                      <Button
+                        type="button"
+                        variant={historySaved ? "outline" : "hero"}
+                        onClick={saveResultToHistory}
+                        disabled={historySaving || historySaved}
+                      >
+                        <BookmarkPlus className="h-4 w-4" />
+                        {historySaving
+                          ? "Đang lưu..."
+                          : historySaved
+                            ? "Đã lưu trong lịch sử"
+                            : "Lưu kết quả vào lịch sử"}
+                      </Button>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Chỉ lưu kết quả và ghi chú triệu chứng vào tài khoản của bạn; ảnh không được lưu.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="border-t pt-4 text-sm text-muted-foreground">
+                      <Link to="/auth" className="font-medium text-primary underline">
+                        Đăng nhập
+                      </Link>{" "}
+                      để lưu kết quả và ghi chú vào lịch sử cá nhân.
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="py-14 text-center text-sm text-muted-foreground">Chưa có kết quả. Hãy thêm ảnh và mô tả triệu chứng, sau đó bấm “Tạo giải thích sàng lọc bằng AI”.</p>

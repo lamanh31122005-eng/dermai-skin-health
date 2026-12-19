@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { AI_PUBLIC_ERROR_PREFIX, extractAiText, parseAnalysisResult } from "./dermai-ai";
 import { callDermAi } from "./dermai-ai.server";
 import { DISEASE_GROUPS } from "./dermai";
+import { loadApprovedFewShotExamples } from "./few-shot.server";
 
 function friendlyError(e: unknown): Error {
   if (e instanceof Error && e.message.startsWith(AI_PUBLIC_ERROR_PREFIX)) {
@@ -33,9 +34,11 @@ export const analyzeSkin = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     try {
+      const fewShotExamples = await loadApprovedFewShotExamples();
       const response = await callDermAi({
         instructions: [
           "Bạn là mô-đun hỗ trợ sàng lọc da liễu DermAI, không phải bác sĩ và không đưa ra chẩn đoán. Ảnh đầu vào đã được chuẩn hóa 512x512 và căn giữa vùng tổn thương. " +
+            "Nếu có ảnh mẫu đã được bác sĩ reviewer phê duyệt, chỉ dùng chúng làm ví dụ tham khảo; không khẳng định chẩn đoán hoặc suy ra độ chính xác lâm sàng từ số lượng mẫu nhỏ. " +
             "Kết hợp hình ảnh với mô tả triệu chứng do người dùng cung cấp; không suy diễn các thông tin y tế không có trong dữ liệu. " +
             "Hãy phân tích đặc trưng hình thái (màu sắc, bờ, vảy, sẩn, mụn mủ, đối xứng, kích thước) và chọn nhóm sàng lọc phù hợp nhất trong: " +
             DISEASE_GROUPS.join(", ") +
@@ -54,10 +57,13 @@ export const analyzeSkin = createServerFn({ method: "POST" })
           },
         ],
         image: data.image,
+        fewShotExamples,
         json: true,
         maxTokens: 1100,
       });
       const result = parseAnalysisResult(extractAiText(response));
+      result.clinicalComparisonStatus =
+        fewShotExamples.length > 0 ? "reference_available" : "pending";
       return { result };
     } catch (e) {
       console.error(e);

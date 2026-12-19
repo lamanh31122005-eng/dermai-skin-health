@@ -32,6 +32,7 @@ describe("đọc phản hồi từ các mô hình DermAI", () => {
     expect(result.top.confidence).toBe(100);
     expect(result.risk).toBe("medium");
     expect(result.symptoms[0]).toBe("Quan sát ảnh: có vùng đỏ.");
+    expect(result.clinicalComparisonStatus).toBe("pending");
   });
 
   it("từ chối mức ưu tiên không hợp lệ", () => {
@@ -61,6 +62,12 @@ describe("đọc phản hồi từ các mô hình DermAI", () => {
       instructions: "test",
       messages: [{ role: "user", content: "describe" }],
       image: "data:image/jpeg;base64,abc123",
+      fewShotExamples: [
+        {
+          image: "data:image/jpeg;base64,example",
+          label: "Nấm da",
+        },
+      ],
       maxTokens: 100,
     });
 
@@ -72,6 +79,18 @@ describe("đọc phản hồi từ các mô hình DermAI", () => {
     const body = call[1]?.body;
     if (typeof body !== "string") throw new Error("Cloudflare request body was missing.");
     const payload = JSON.parse(body) as { messages?: Array<{ content?: unknown }> };
+    const exampleMessage = payload.messages?.[1];
+    if (!Array.isArray(exampleMessage?.content))
+      throw new Error("Cloudflare few-shot example was missing.");
+    const exampleImage = exampleMessage.content[1];
+    if (!exampleImage || typeof exampleImage !== "object")
+      throw new Error("Cloudflare few-shot image was missing.");
+    const exampleImageUrl = (exampleImage as Record<string, unknown>)["image_url"];
+    if (!exampleImageUrl || typeof exampleImageUrl !== "object")
+      throw new Error("Cloudflare few-shot image URL was missing.");
+    expect((exampleImageUrl as Record<string, unknown>)["url"]).toBe(
+      "data:image/jpeg;base64,example",
+    );
     const lastMessage = payload.messages?.at(-1);
     if (!Array.isArray(lastMessage?.content))
       throw new Error("Cloudflare image content was missing.");
@@ -109,5 +128,31 @@ describe("đọc phản hồi từ các mô hình DermAI", () => {
     };
     expect(payload.model).toBe("llama3.2-vision:11b");
     expect(payload.messages?.at(-1)?.["images"]).toEqual(["abc123"]);
+  });
+
+  it("gửi các ảnh mẫu đã gán nhãn vào ngữ cảnh Ollama trước ảnh cần phân tích", async () => {
+    vi.stubEnv("DERMAI_AI_PROVIDER", "ollama");
+    const fetchMock = vi.fn<typeof fetch>(
+      async () => new Response(JSON.stringify({ message: { content: "OK" } }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await callDermAi({
+      instructions: "test",
+      messages: [{ role: "user", content: "describe" }],
+      image: "data:image/jpeg;base64,query",
+      fewShotExamples: [
+        {
+          image: "data:image/jpeg;base64,example",
+          label: "Nấm da",
+        },
+      ],
+      maxTokens: 100,
+    });
+    const body = fetchMock.mock.calls[0]?.[1]?.body;
+    if (typeof body !== "string") throw new Error("Ollama request body was missing.");
+    const payload = JSON.parse(body) as { messages?: Array<Record<string, unknown>> };
+    expect(payload.messages?.[1]?.["images"]).toEqual(["example"]);
+    expect(payload.messages?.[2]?.["content"]).toContain("Nấm da");
+    expect(payload.messages?.at(-1)?.["images"]).toEqual(["query"]);
   });
 });

@@ -1,9 +1,10 @@
+import { FEW_SHOT_LABELS } from "./few-shot";
+
 export const MAX_QUOTA = 15;
 
 export const DISEASE_GROUPS = [
   "Viêm da cơ địa (Chàm)",
-  "Nấm da",
-  "Vảy nến",
+  ...FEW_SHOT_LABELS,
   "Mụn trứng cá",
   "Dày sừng tiết bã",
   "Ung thư biểu mô tế bào đáy",
@@ -14,8 +15,10 @@ export const DISEASE_GROUPS = [
 ] as const;
 
 export type Risk = "low" | "medium" | "high";
+export type ClinicalComparisonStatus = "pending" | "reference_available";
 
 export interface AnalysisResult {
+  clinicalComparisonStatus: ClinicalComparisonStatus;
   is_skin_image: boolean;
   image_quality: string;
   top: { name: string; confidence: number };
