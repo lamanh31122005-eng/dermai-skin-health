@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCloudflareSupabaseAuth } from "./server-auth.middleware";
 import { FEW_SHOT_LABELS, type FewShotLabel } from "./few-shot";
 import { downloadFewShotImage, FEW_SHOT_BUCKET, getFewShotAdminClient } from "./few-shot.server";
 import { base64FromDataUrl } from "./dermai-ai";
@@ -33,7 +33,7 @@ function boundedText(value: unknown, min: number, max: number, error: string) {
 }
 
 export const getFewShotExamples = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudflareSupabaseAuth])
   .handler(async ({ context }) => {
     if (!(await hasRole(context.supabase, context.userId, "doctor"))) {
       throw new Error("DOCTOR_REQUIRED");
@@ -77,7 +77,7 @@ export const getFewShotExamples = createServerFn({ method: "GET" })
   });
 
 export const getFewShotReviewImage = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudflareSupabaseAuth])
   .inputValidator((input: { id: string }) => {
     if (typeof input?.id !== "string" || !/^[0-9a-f-]{36}$/i.test(input.id)) {
       throw new Error("Ảnh mẫu không hợp lệ.");
@@ -115,7 +115,7 @@ export const getFewShotReviewImage = createServerFn({ method: "GET" })
   });
 
 export const submitFewShotExample = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudflareSupabaseAuth])
   .inputValidator((input: { image: string; label: string; source: string; license: string }) => {
     if (!isFewShotLabel(input?.label)) {
       throw new Error("Nhãn ảnh mẫu không hợp lệ.");
@@ -201,7 +201,7 @@ export const submitFewShotExample = createServerFn({ method: "POST" })
   });
 
 export const reviewFewShotExample = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudflareSupabaseAuth])
   .inputValidator((input: { id: string; decision: "approved" | "rejected"; reason?: string }) => {
     if (typeof input?.id !== "string" || !/^[0-9a-f-]{36}$/i.test(input.id)) {
       throw new Error("Ảnh mẫu không hợp lệ.");
@@ -258,7 +258,7 @@ export const reviewFewShotExample = createServerFn({ method: "POST" })
   });
 
 export const setFewShotReviewer = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudflareSupabaseAuth])
   .inputValidator((input: { userId: string; enabled: boolean }) => {
     if (typeof input?.userId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.userId)) {
       throw new Error("Tài khoản không hợp lệ.");

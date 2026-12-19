@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { getServerEnv } from "./server-env.server";
 
 export const FEW_SHOT_BUCKET = "few-shot-private";
 
@@ -67,8 +68,8 @@ type FewShotDatabase = Omit<Database, "public"> & {
 };
 
 export function getFewShotAdminClient() {
-  const url = process.env["SUPABASE_URL"];
-  const serviceKey = process.env["SUPABASE_SERVICE_ROLE_KEY"];
+  const url = getServerEnv("SUPABASE_URL") ?? import.meta.env["VITE_SUPABASE_URL"];
+  const serviceKey = getServerEnv("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) {
     throw new Error("Supabase server credentials are required for few-shot storage.");
   }

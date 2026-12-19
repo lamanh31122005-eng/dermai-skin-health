@@ -1,4 +1,5 @@
 import { AI_PUBLIC_ERROR_PREFIX, base64FromDataUrl } from "./dermai-ai";
+import { getServerEnv } from "./server-env.server";
 
 const CLOUDFLARE_MODEL = "@cf/meta/llama-4-scout-17b-16e-instruct";
 const DEFAULT_LOCAL_MODEL = "llama3.2-vision:11b";
@@ -142,15 +143,15 @@ function cloudflareMessages(task: DermAiRequest) {
 }
 
 async function callCloudflare(task: DermAiRequest): Promise<unknown> {
-  const accountId = process.env["CLOUDFLARE_ACCOUNT_ID"];
-  const cloudflareKey = process.env["CLOUDFLARE_API_KEY"];
-  const lovableKey = process.env["LOVABLE_API_KEY"];
+  const accountId = getServerEnv("CLOUDFLARE_ACCOUNT_ID");
+  const cloudflareKey = getServerEnv("CLOUDFLARE_API_KEY");
+  const lovableKey = getServerEnv("LOVABLE_API_KEY");
   if (!accountId || !cloudflareKey || !lovableKey) {
     throw publicError("Kết nối Cloudflare Workers AI chưa được cấu hình cho ứng dụng.");
   }
 
   const gateway = (
-    process.env["CONNECTOR_GATEWAY_BASE_URL"] ?? "https://connector-gateway.lovable.dev"
+    getServerEnv("CONNECTOR_GATEWAY_BASE_URL") ?? "https://connector-gateway.lovable.dev"
   ).replace(/\/$/, "");
   const url = `${gateway}/cloudflare/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${CLOUDFLARE_MODEL}`;
   const payload = await requestJson(
@@ -174,8 +175,8 @@ async function callCloudflare(task: DermAiRequest): Promise<unknown> {
 }
 
 async function callOllama(task: DermAiRequest): Promise<unknown> {
-  const baseUrl = (process.env["OLLAMA_BASE_URL"] ?? "http://127.0.0.1:11434").replace(/\/$/, "");
-  const model = process.env["OLLAMA_MODEL"] ?? DEFAULT_LOCAL_MODEL;
+  const baseUrl = (getServerEnv("OLLAMA_BASE_URL") ?? "http://127.0.0.1:11434").replace(/\/$/, "");
+  const model = getServerEnv("OLLAMA_MODEL") ?? DEFAULT_LOCAL_MODEL;
   const messages = [
     { role: "system", content: task.instructions },
     ...(task.fewShotExamples ?? []).flatMap((example) => [
@@ -219,10 +220,10 @@ async function callOllama(task: DermAiRequest): Promise<unknown> {
 }
 
 export async function callDermAi(task: DermAiRequest): Promise<unknown> {
-  const configuredProvider = process.env["DERMAI_AI_PROVIDER"];
+  const configuredProvider = getServerEnv("DERMAI_AI_PROVIDER");
   const provider: Provider =
     configuredProvider === "cloudflare" ||
-    (!configuredProvider && process.env["CLOUDFLARE_API_KEY"])
+    (!configuredProvider && getServerEnv("CLOUDFLARE_API_KEY"))
       ? "cloudflare"
       : "ollama";
 

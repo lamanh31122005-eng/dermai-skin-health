@@ -34,11 +34,38 @@ export function DashboardShell({
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
           <Logo />
           <div className="flex items-center gap-1 sm:gap-2">
-            <Button asChild variant="ghost" size="sm"><Link to="/app"><ScanFace className="h-4 w-4" /><span className="hidden sm:inline">Sàng lọc AI</span></Link></Button>
-            <Button asChild variant="ghost" size="sm"><Link to="/dashboard"><LayoutDashboard className="h-4 w-4" /><span className="hidden sm:inline">Tài khoản</span></Link></Button>
-            {canAccessArea(roles, "doctor") && <Button asChild variant="ghost" size="sm"><Link to="/doctor"><Stethoscope className="h-4 w-4" /><span className="hidden sm:inline">Bác sĩ</span></Link></Button>}
-            {canAccessArea(roles, "admin") && <Button asChild variant="ghost" size="sm"><Link to="/admin"><Users className="h-4 w-4" /><span className="hidden sm:inline">Quản trị</span></Link></Button>}
-            <Button variant="outline" size="sm" onClick={signOut}><LogOut className="h-4 w-4" /><span className="hidden sm:inline">Đăng xuất</span></Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/app">
+                <ScanFace className="h-4 w-4" />
+                <span className="hidden sm:inline">Sàng lọc AI</span>
+              </Link>
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/dashboard">
+                <LayoutDashboard className="h-4 w-4" />
+                <span className="hidden sm:inline">Tài khoản</span>
+              </Link>
+            </Button>
+            {canAccessArea(roles, "doctor") && (
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/doctor">
+                  <Stethoscope className="h-4 w-4" />
+                  <span className="hidden sm:inline">Bác sĩ</span>
+                </Link>
+              </Button>
+            )}
+            {canAccessArea(roles, "admin") && (
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/admin">
+                  <Users className="h-4 w-4" />
+                  <span className="hidden sm:inline">Quản trị</span>
+                </Link>
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={signOut}>
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Đăng xuất</span>
+            </Button>
           </div>
         </div>
       </header>
@@ -54,7 +81,11 @@ export function DashboardShell({
 }
 
 export function DashboardLoading() {
-  return <div className="grid min-h-screen place-items-center bg-hero text-sm text-muted-foreground">Đang tải bảng điều khiển...</div>;
+  return (
+    <div className="grid min-h-screen place-items-center bg-hero text-sm text-muted-foreground">
+      Đang tải bảng điều khiển...
+    </div>
+  );
 }
 
 export function DashboardError({ message }: { message: string }) {
@@ -62,12 +93,18 @@ export function DashboardError({ message }: { message: string }) {
     ? "Tài khoản này không có quyền bác sĩ."
     : message.includes("ADMIN_REQUIRED")
       ? "Tài khoản này không có quyền quản trị."
-      : "Không thể tải bảng điều khiển. Vui lòng thử lại.";
+      : message.includes("SUPABASE_SERVICE_ROLE_KEY")
+        ? "Cloudflare Worker chưa được cấu hình secret SUPABASE_SERVICE_ROLE_KEY."
+        : message.includes("Supabase server configuration")
+          ? "Cloudflare Worker chưa có cấu hình kết nối Supabase."
+          : "Không thể tải bảng điều khiển. Vui lòng thử lại.";
   return (
     <div className="grid min-h-screen place-items-center bg-hero px-4">
       <div className="max-w-md rounded-3xl border bg-card p-7 text-center shadow-card">
         <p className="font-semibold">{friendly}</p>
-        <Button asChild variant="outline" className="mt-4"><Link to="/dashboard">Về bảng điều khiển của tôi</Link></Button>
+        <Button asChild variant="outline" className="mt-4">
+          <Link to="/dashboard">Về bảng điều khiển của tôi</Link>
+        </Button>
       </div>
     </div>
   );

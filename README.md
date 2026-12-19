@@ -35,7 +35,8 @@ Trước đó, cài [Ollama](https://ollama.com/download) và chạy lệnh tả
 - Khi chạy cục bộ, `.dev.vars` chọn Ollama tại `http://127.0.0.1:11434`; giữ nguyên cấu hình này để ảnh không rời khỏi máy vì mục đích suy luận.
 - Bản preview và phát hành trên Lovable dùng Cloudflare Workers AI qua kết nối Cloudflare của dự án. Mô hình đa phương thức `@cf/meta/llama-4-scout-17b-16e-instruct` cần `CLOUDFLARE_ACCOUNT_ID` và kết nối Cloudflare đã liên kết; không chép token vào `.dev.vars` hoặc mã nguồn.
 - Hạn mức miễn phí Workers AI hiện là 10.000 Neurons/ngày cho mỗi tài khoản; vượt mức này trên gói trả phí có thể phát sinh phí. Xem [giá Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/).
-- Ứng dụng này vẫn được xuất bản bằng nút Publish của Lovable. Cấu hình triển khai toàn bộ ứng dụng lên Cloudflare Workers không được hỗ trợ trong quy trình hiện tại.
+- Bản production Cloudflare Workers cần các binding `SUPABASE_URL` và `SUPABASE_PUBLISHABLE_KEY` (có thể dùng URL/key `VITE_` được đóng gói lúc build cho các binding công khai) cùng secret `SUPABASE_SERVICE_ROLE_KEY` cho thao tác quản trị và kho ảnh few-shot. Thêm chúng trong Worker → Settings → Variables and Secrets; không đặt service-role key ở biến `VITE_`.
+- Server functions đọc cấu hình Worker từ request runtime của Nitro/Cloudflare, đồng thời hỗ trợ biến môi trường khi chạy cục bộ.
 - Các thao tác quản trị tài khoản cần khóa máy chủ do Cloud cung cấp. Khóa này không được gửi tới trình duyệt. Muốn tự triển khai cần backend độc lập và cấu hình máy chủ tương ứng.
 - Cấu trúc dữ liệu nằm trong `drizzle/migrations`. Cloud quản lý việc áp dụng thay đổi; không chạy lại các tệp trên môi trường đã có bảng. Một backend độc lập cần áp dụng cấu trúc và chính sách bảo vệ tương đương.
 - Cấu hình địa chỉ trả về xác thực cho đúng tên miền triển khai và localhost khi phát triển. Các tài khoản mẫu được tạo riêng ở trạng thái đã xác nhận; quy trình đăng ký thông thường vẫn giữ xác nhận email.

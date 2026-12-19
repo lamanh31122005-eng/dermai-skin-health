@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireCloudflareSupabaseAuth } from "./server-auth.middleware";
 import { AI_PUBLIC_ERROR_PREFIX, extractAiText, parseAnalysisResult } from "./dermai-ai";
 import { callDermAi } from "./dermai-ai.server";
 import { DISEASE_GROUPS } from "./dermai";
@@ -13,7 +13,7 @@ function friendlyError(e: unknown): Error {
 }
 
 export const getQuota = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudflareSupabaseAuth])
   .handler(async ({ context }) => {
     const { data, error } = await context.supabase.rpc("get_quota");
     if (error) throw new Error(error.message);
@@ -74,7 +74,7 @@ export const analyzeSkin = createServerFn({ method: "POST" })
 type ChatMsg = { role: "user" | "assistant"; content: string };
 
 export const askDoctor = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireCloudflareSupabaseAuth])
   .inputValidator(
     (input: {
       messages: ChatMsg[];
