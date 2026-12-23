@@ -17,3 +17,15 @@ export const FEW_SHOT_LABELS = [
 ] as const;
 
 export type FewShotLabel = (typeof FEW_SHOT_LABELS)[number];
+export const FEW_SHOT_OTHER_LABEL = "Khác";
+
+export function resolveFewShotLabel(label: string, customLabel?: string): string | null {
+  if (FEW_SHOT_LABELS.some((fewShotLabel) => fewShotLabel === label)) {
+    return label;
+  }
+  if (label !== FEW_SHOT_OTHER_LABEL) return null;
+
+  const trimmed = customLabel?.trim();
+  if (!trimmed || trimmed.length < 2 || trimmed.length > 160) return null;
+  return trimmed;
+}
