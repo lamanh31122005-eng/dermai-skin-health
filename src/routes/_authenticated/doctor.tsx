@@ -82,29 +82,47 @@ function FewShotDrafts() {
     reader.readAsDataURL(file);
   }
 
-  async function submitExample(event: React.FormEvent) {
-    event.preventDefault();
-    if (!image || !label || !source.trim() || !license.trim()) return;
-    setBusy(true);
-    try {
-      await uploadExample({
-        data: { image, label, source: source.trim(), license: license.trim() },
-      });
-      setImage(null);
-      setLabel("");
-      setSource("");
-      setLicense("");
-      if (fileInput.current) fileInput.current.value = "";
-      await queryClient.invalidateQueries({ queryKey: ["few-shot-examples"] });
-      toast.success("Đã tải ảnh lên kho riêng tư; ảnh đang chờ duyệt.");
-    } catch (uploadError) {
-      toast.error(
-        uploadError instanceof Error ? uploadError.message : "Không thể tải ảnh mẫu lên.",
-      );
-    } finally {
-      setBusy(false);
-    }
+async function submitExample(event: React.FormEvent) {
+  event.preventDefault();
+  if (!image || !label || !source.trim() || !license.trim()) return;
+
+  if (
+    label === FEW_SHOT_OTHER_LABEL &&
+    (customLabel.trim().length < 2 || customLabel.trim().length > 160)
+  ) {
+    return;
   }
+
+  setBusy(true);
+  try {
+    await uploadExample({
+      data: {
+        image,
+        label,
+        ...(label === FEW_SHOT_OTHER_LABEL
+          ? { customLabel: customLabel.trim() }
+          : {}),
+        source: source.trim(),
+        license: license.trim(),
+      },
+    });
+
+    setImage(null);
+    setLabel("");
+    setCustomLabel("");
+    setSource("");
+    setLicense("");
+    if (fileInput.current) fileInput.current.value = "";
+    await queryClient.invalidateQueries({ queryKey: ["few-shot-examples"] });
+    toast.success("Đã tải ảnh lên kho riêng tư; ảnh đang chờ duyệt.");
+  } catch (uploadError) {
+    toast.error(
+      uploadError instanceof Error ? uploadError.message : "Không thể tải ảnh mẫu lên.",
+    );
+  } finally {
+    setBusy(false);
+  }
+}
 
   async function submitReview(id: string, decision: "approved" | "rejected") {
     setReviewBusy(id);
@@ -257,7 +275,7 @@ function FewShotDrafts() {
           <Button
             type="submit"
             variant="hero"
-            disabled={busy || !image || !label || (label === FEW_SHOT_OTHER_LABEL && !customLabel.trim()) || !source.trim() || !license.trim()}
+            disabled={busy || !image || !label || (label === FEW_SHOT_OTHER_LABEL && customLabel.trim().length < 2) || !source.trim() || !license.trim()}
           >
             {busy ? "Đang tải lên..." : "Gửi chờ duyệt"}
           </Button>
