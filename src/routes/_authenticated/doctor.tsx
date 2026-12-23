@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { FEW_SHOT_LABELS, FEW_SHOT_OTHER_LABEL } from "@/lib/few-shot";
 import {
   BarChart3,
   ImagePlus,
@@ -27,7 +26,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getDoctorDashboard, replyAsDoctor } from "@/lib/dashboard.functions";
 import { buildDoctorAnalytics } from "@/lib/doctor-analytics";
-import { FEW_SHOT_LABELS } from "@/lib/few-shot";
+import { FEW_SHOT_LABELS, FEW_SHOT_OTHER_LABEL } from "@/lib/few-shot";
 import {
   getFewShotReviewImage,
   getFewShotExamples,
@@ -50,6 +49,7 @@ function FewShotDrafts() {
   });
   const [image, setImage] = useState<string | null>(null);
   const [label, setLabel] = useState("");
+  const [customLabel, setCustomLabel] = useState("");
   const [source, setSource] = useState("");
   const [license, setLicense] = useState("");
   const [busy, setBusy] = useState(false);
@@ -187,23 +187,47 @@ function FewShotDrafts() {
               onChange={(event) => chooseImage(event.target.files?.[0])}
             />
           </div>
-          <div className="space-y-2">
-            <label htmlFor="few-shot-label" className="text-sm font-medium">
-              Nhãn đề xuất
-            </label>
-            <Select value={label} onValueChange={setLabel}>
-              <SelectTrigger id="few-shot-label" aria-label="Chọn nhãn cho ảnh mẫu">
-                <SelectValue placeholder="Chọn nhãn cụ thể" />
-              </SelectTrigger>
-              <SelectContent>
-                {FEW_SHOT_LABELS.map((fewShotLabel) => (
-                  <SelectItem key={fewShotLabel} value={fewShotLabel}>
-                    {fewShotLabel}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+            <div className="space-y-2">
+              <label htmlFor="few-shot-label" className="text-sm font-medium">
+                Nhãn đề xuất
+              </label>
+              <Select
+                value={label}
+                onValueChange={(value) => {
+                  setLabel(value);
+                  if (value !== FEW_SHOT_OTHER_LABEL) setCustomLabel("");
+                }}
+              >
+                <SelectTrigger id="few-shot-label" aria-label="Chọn nhãn cho ảnh mẫu">
+                  <SelectValue placeholder="Chọn nhãn cụ thể" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FEW_SHOT_LABELS.map((fewShotLabel) => (
+                    <SelectItem key={fewShotLabel} value={fewShotLabel}>
+                      {fewShotLabel}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={FEW_SHOT_OTHER_LABEL}>Khác</SelectItem>
+                </SelectContent>
+              </Select>
+            
+              {label === FEW_SHOT_OTHER_LABEL && (
+                <div className="pt-2">
+                  <label htmlFor="few-shot-custom-label" className="text-sm font-medium">
+                    Tên loại bệnh
+                  </label>
+                  <Input
+                    id="few-shot-custom-label"
+                    className="mt-2"
+                    value={customLabel}
+                    onChange={(event) => setCustomLabel(event.target.value)}
+                    maxLength={160}
+                    required
+                    placeholder="Nhập tên loại bệnh hoặc da liễu"
+                  />
+                </div>
+              )}
+            </div>
           <div className="space-y-2">
             <label htmlFor="few-shot-source" className="text-sm font-medium">
               Nguồn ảnh
