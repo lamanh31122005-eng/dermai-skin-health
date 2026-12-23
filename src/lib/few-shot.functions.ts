@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireCloudflareSupabaseAuth } from "./server-auth.middleware";
-import { FEW_SHOT_LABELS, type FewShotLabel } from "./few-shot";
+import { resolveFewShotLabel } from "./few-shot";
 import { downloadFewShotImage, FEW_SHOT_BUCKET, getFewShotAdminClient } from "./few-shot.server";
 import { base64FromDataUrl } from "./dermai-ai";
 import type { Database } from "@/integrations/supabase/types";
@@ -19,10 +19,6 @@ async function hasRole(
   });
   if (error) throw new Error("Không thể xác minh quyền tài khoản.");
   return data === true;
-}
-
-function isFewShotLabel(value: unknown): value is FewShotLabel {
-  return typeof value === "string" && FEW_SHOT_LABELS.some((label) => label === value);
 }
 
 function boundedText(value: unknown, min: number, max: number, error: string) {
@@ -116,10 +112,11 @@ export const getFewShotReviewImage = createServerFn({ method: "GET" })
 
 export const submitFewShotExample = createServerFn({ method: "POST" })
   .middleware([requireCloudflareSupabaseAuth])
-  .inputValidator((input: { image: string; label: string; source: string; license: string }) => {
-    if (!isFewShotLabel(input?.label)) {
-      throw new Error("Nhãn ảnh mẫu không hợp lệ.");
-    }
+  .inputValidator((input: { image: string; label: string; customLabel?: string; source: string; license: string }) => {
+    const resolvedLabel = resolveFewShotLabel(input?.label, input?.customLabel);
+  if (!resolvedLabel) {
+    throw new Error("Nhãn ảnh mẫu không hợp lệ.");
+  }
     const source = boundedText(input?.source, 2, 1000, "Cần ghi nguồn ảnh.");
     const license = boundedText(input?.license, 2, 500, "Cần ghi giấy phép sử dụng ảnh.");
     if (
@@ -159,7 +156,7 @@ export const submitFewShotExample = createServerFn({ method: "POST" })
     if ((mimeType === "image/jpeg" && !isJpeg) || (mimeType === "image/png" && !isPng)) {
       throw new Error("Nội dung ảnh không khớp với định dạng JPG/PNG đã chọn.");
     }
-    return { bytes, mimeType, label: input.label, source, license };
+    return { bytes, mimeType, label: resolvedLabel, source, license };
   })
   .handler(async ({ data, context }) => {
     if (!(await hasRole(context.supabase, context.userId, "doctor"))) {
