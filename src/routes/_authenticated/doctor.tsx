@@ -257,7 +257,7 @@ function FewShotDrafts() {
           <Button
             type="submit"
             variant="hero"
-            disabled={busy || !image || !label || !source.trim() || !license.trim()}
+            disabled={busy || !image || !label || (label === FEW_SHOT_OTHER_LABEL && !customLabel.trim()) || !source.trim() || !license.trim()}
           >
             {busy ? "Đang tải lên..." : "Gửi chờ duyệt"}
           </Button>
